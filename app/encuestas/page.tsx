@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   ClipboardList,
+  Download,
   FilterX,
   Loader2,
   Phone,
@@ -41,6 +42,10 @@ import {
   useImportEncuestasRealizadas,
   useUpdateOportunidadEstado,
 } from '@/hooks/use-encuestas';
+import {
+  downloadEncuestaOportunidadesTemplate,
+  downloadEncuestasRealizadasTemplate,
+} from '@/lib/encuestas/encuesta-template';
 import { useUserStore } from '@/store';
 import type {
   EncuestaOportunidad,
@@ -121,6 +126,8 @@ export default function EncuestasPage() {
 
   const oppFileRef = useRef<HTMLInputElement>(null);
   const realFileRef = useRef<HTMLInputElement>(null);
+  const [downloadingOppTpl, setDownloadingOppTpl] = useState(false);
+  const [downloadingRealTpl, setDownloadingRealTpl] = useState(false);
 
   const { data: kpis } = useEncuestaKpis();
   const { data: filterOptions } = useEncuestaFilterOptions();
@@ -180,6 +187,32 @@ export default function EncuestasPage() {
     setRealRespuesta('all');
     setRealTipo('all');
     setRealPage(1);
+  };
+
+  const handleDownloadOppTemplate = async () => {
+    if (downloadingOppTpl) return;
+    setDownloadingOppTpl(true);
+    try {
+      await downloadEncuestaOportunidadesTemplate();
+      toast.success('Plantilla de oportunidades descargada');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo descargar la plantilla');
+    } finally {
+      setDownloadingOppTpl(false);
+    }
+  };
+
+  const handleDownloadRealTemplate = async () => {
+    if (downloadingRealTpl) return;
+    setDownloadingRealTpl(true);
+    try {
+      await downloadEncuestasRealizadasTemplate();
+      toast.success('Plantilla de encuestas realizadas descargada');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo descargar la plantilla');
+    } finally {
+      setDownloadingRealTpl(false);
+    }
   };
 
   const handleImportOpp = async (file: File | null) => {
@@ -286,7 +319,7 @@ export default function EncuestasPage() {
             <CardHeader className="py-3 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="text-sm">Oportunidades de encuesta</CardTitle>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <input
                     ref={oppFileRef}
                     type="file"
@@ -294,6 +327,21 @@ export default function EncuestasPage() {
                     className="hidden"
                     onChange={(e) => void handleImportOpp(e.target.files?.[0] ?? null)}
                   />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs"
+                    disabled={downloadingOppTpl}
+                    onClick={() => void handleDownloadOppTemplate()}
+                  >
+                    {downloadingOppTpl ? (
+                      <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5 mr-1.5" />
+                    )}
+                    Descargar plantilla
+                  </Button>
                   <Button
                     type="button"
                     size="sm"
@@ -535,7 +583,7 @@ export default function EncuestasPage() {
             <CardHeader className="py-3 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="text-sm">Encuestas realizadas</CardTitle>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <input
                     ref={realFileRef}
                     type="file"
@@ -543,6 +591,21 @@ export default function EncuestasPage() {
                     className="hidden"
                     onChange={(e) => void handleImportReal(e.target.files?.[0] ?? null)}
                   />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs"
+                    disabled={downloadingRealTpl}
+                    onClick={() => void handleDownloadRealTemplate()}
+                  >
+                    {downloadingRealTpl ? (
+                      <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5 mr-1.5" />
+                    )}
+                    Descargar plantilla
+                  </Button>
                   <Button
                     type="button"
                     size="sm"
