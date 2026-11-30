@@ -12,6 +12,7 @@ import {
   PanelLeftClose,
   Cog,
   Layers,
+  ClipboardList,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -38,9 +39,10 @@ const navItems: {
 }[] = [
   { label: 'Panel Principal', href: '/dashboard', icon: LayoutDashboard },
   { label: 'Calculadora', href: '/calculator', icon: Calculator },
-  { label: 'Proyecto Mttos', href: '/proyecto-mttos', icon: Layers },
+  { label: 'Proyector Mttos', href: '/proyecto-mttos', icon: Layers },
   { label: 'Mantenimiento Proyectado', href: '/projected-maintenance', icon: Calendar },
   { label: 'LCC', href: '/lcc', icon: Cog },
+  { label: 'Encuestas', href: '/encuestas', icon: ClipboardList },
   { label: 'Repuestos CPP', href: '/cpp', icon: Package, feature: 'cppModule' },
   { label: 'Panel Ejecutivo', href: '/executive-dashboard', icon: BarChart3 },
   { label: 'Administración', href: '/administration', icon: Settings },

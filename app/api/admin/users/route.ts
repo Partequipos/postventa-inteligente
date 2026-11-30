@@ -11,6 +11,7 @@ const VALID_ROLES = new Set<UserRole>([
   'Coordinator',
   'Sales Advisor',
   'Technician',
+  'Surveyor',
   'Viewer',
 ]);
 

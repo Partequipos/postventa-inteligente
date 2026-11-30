@@ -35,6 +35,7 @@ function roleLabel(role: string): string {
     Coordinator: 'Coordinador',
     'Sales Advisor': 'Asesor comercial',
     Technician: 'Técnico',
+    Surveyor: 'Encuestador',
     Viewer: 'Visualizador',
   };
   return map[role] ?? role;

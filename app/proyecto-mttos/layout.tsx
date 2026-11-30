@@ -9,7 +9,7 @@ export default function ProyectoMttosLayout({
     <AppShell
       breadcrumbs={[
         { label: 'Inicio', href: '/dashboard' },
-        { label: 'Proyecto Mttos' },
+        { label: 'Proyector Mttos' },
       ]}
     >
       {children}

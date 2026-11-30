@@ -41,6 +41,13 @@ export const ROLE_CATALOG: RoleCatalogEntry[] = [
     description: 'Ejecuta órdenes de trabajo y registra diagnósticos de campo.',
   },
   {
+    id: 'surveyor',
+    dbRole: 'encuestador',
+    appRole: 'Surveyor',
+    name: 'Encuestador',
+    description: 'Gestiona oportunidades de encuesta y registra respuestas de satisfacción.',
+  },
+  {
     id: 'viewer',
     dbRole: 'visualizador',
     appRole: 'Viewer',
@@ -56,6 +63,7 @@ export const DEFAULT_MODULE_ACCESS: Record<string, Record<UserRole, boolean>> = 
     Coordinator: true,
     'Sales Advisor': true,
     Technician: true,
+    Surveyor: true,
     Viewer: true,
   },
   Calculadora: {
@@ -63,13 +71,15 @@ export const DEFAULT_MODULE_ACCESS: Record<string, Record<UserRole, boolean>> = 
     Coordinator: true,
     'Sales Advisor': true,
     Technician: false,
+    Surveyor: false,
     Viewer: false,
   },
-  'Proyecto Mttos': {
+  'Proyector Mttos': {
     Administrator: true,
     Coordinator: true,
     'Sales Advisor': true,
     Technician: false,
+    Surveyor: false,
     Viewer: false,
   },
   'Mantenimiento Proyectado': {
@@ -77,6 +87,7 @@ export const DEFAULT_MODULE_ACCESS: Record<string, Record<UserRole, boolean>> = 
     Coordinator: true,
     'Sales Advisor': true,
     Technician: true,
+    Surveyor: false,
     Viewer: false,
   },
   LCC: {
@@ -84,13 +95,23 @@ export const DEFAULT_MODULE_ACCESS: Record<string, Record<UserRole, boolean>> = 
     Coordinator: true,
     'Sales Advisor': true,
     Technician: true,
+    Surveyor: false,
     Viewer: true,
+  },
+  Encuestas: {
+    Administrator: true,
+    Coordinator: false,
+    'Sales Advisor': false,
+    Technician: false,
+    Surveyor: true,
+    Viewer: false,
   },
   'Repuestos CPP': {
     Administrator: true,
     Coordinator: true,
     'Sales Advisor': true,
     Technician: false,
+    Surveyor: false,
     Viewer: false,
   },
   'Panel Ejecutivo': {
@@ -98,6 +119,7 @@ export const DEFAULT_MODULE_ACCESS: Record<string, Record<UserRole, boolean>> = 
     Coordinator: true,
     'Sales Advisor': false,
     Technician: false,
+    Surveyor: false,
     Viewer: true,
   },
   Administración: {
@@ -105,6 +127,7 @@ export const DEFAULT_MODULE_ACCESS: Record<string, Record<UserRole, boolean>> = 
     Coordinator: false,
     'Sales Advisor': false,
     Technician: false,
+    Surveyor: false,
     Viewer: false,
   },
 };
@@ -137,6 +160,7 @@ export const PERM_CAPABILITIES: Record<UserRole, string[]> = {
   ],
   'Sales Advisor': ['Ver Dashboard', 'Editar Datos', 'Ver Reportes'],
   Technician: ['Ver Dashboard', 'Editar Datos'],
+  Surveyor: ['Ver Dashboard', 'Gestionar Encuestas', 'Importar/Exportar'],
   Viewer: ['Ver Dashboard', 'Ver Reportes'],
 };
 

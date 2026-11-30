@@ -6,4 +6,4 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pg_trgm";
 
 -- Roles de aplicación (referencia para RLS)
--- administrador | coordinador | asesor_comercial | tecnico | visualizador
+-- administrador | coordinador | asesor_comercial | tecnico | encuestador | visualizador

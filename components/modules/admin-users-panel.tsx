@@ -39,6 +39,7 @@ const EDIT_ROLES: { value: UserRole; label: string }[] = [
   { value: 'Coordinator', label: 'Coordinador' },
   { value: 'Sales Advisor', label: 'Asesor Comercial' },
   { value: 'Technician', label: 'Técnico' },
+  { value: 'Surveyor', label: 'Encuestador' },
   { value: 'Viewer', label: 'Visualizador' },
 ];
 
@@ -48,6 +49,7 @@ function RoleBadge({ role }: { role: UserRole }) {
     Coordinator: 'bg-blue-50 text-blue-700 border-blue-200',
     'Sales Advisor': 'bg-emerald-50 text-emerald-700 border-emerald-200',
     Technician: 'bg-amber-50 text-amber-700 border-amber-200',
+    Surveyor: 'bg-violet-50 text-violet-700 border-violet-200',
     Viewer: 'bg-slate-50 text-slate-600 border-slate-200',
   };
   const labels: Record<UserRole, string> = {
@@ -55,6 +57,7 @@ function RoleBadge({ role }: { role: UserRole }) {
     Coordinator: 'Coordinador',
     'Sales Advisor': 'Asesor Comercial',
     Technician: 'Técnico',
+    Surveyor: 'Encuestador',
     Viewer: 'Visualizador',
   };
   return (

@@ -91,7 +91,7 @@ function mapInsumoLine(
 }
 
 /**
- * Cotización Proyecto Mttos — rango de horas + N máquinas iguales.
+ * Cotización Proyector Mttos — rango de horas + N máquinas iguales.
  *
  * - Fórmula intervalo: suma ocurrencias en cada hito (inicio, fin].
  * - Primeras: paquetes cuyo hito cae en el rango (1 vez c/u).

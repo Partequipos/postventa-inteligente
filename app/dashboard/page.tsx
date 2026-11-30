@@ -19,6 +19,7 @@ import {
   Upload,
   Cog,
   Layers,
+  ClipboardList,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { useUserStore } from "@/store";
@@ -150,7 +151,7 @@ function buildModuleCards(badges: DashboardModuleBadges): ModuleCard[] {
       icon: <Layers size={26} />,
       iconColor: "#b45309",
       accentColor: "#b45309",
-      title: "Proyecto Mttos",
+      title: "Proyector Mttos",
       description:
         "Cotiza mantenimientos preventivos por rango de horas y cantidad de máquinas iguales",
       badge: "Rango de horas",
@@ -183,6 +184,19 @@ function buildModuleCards(badges: DashboardModuleBadges): ModuleCard[] {
       badgeBg: "#f5f3ff",
       badgeText: "#6d28d9",
       href: "/lcc",
+    },
+    {
+      id: "encuestas",
+      icon: <ClipboardList size={26} />,
+      iconColor: "#7c3aed",
+      accentColor: "#7c3aed",
+      title: "Encuestas",
+      description:
+        "Oportunidades mensuales y respuestas de satisfacción (solo Admin y Encuestador)",
+      badge: "Forms",
+      badgeBg: "#f5f3ff",
+      badgeText: "#6d28d9",
+      href: "/encuestas",
     },
     {
       id: "cpp",

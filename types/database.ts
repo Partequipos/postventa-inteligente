@@ -177,7 +177,7 @@ export interface PreventiveQuoteResult {
   };
 }
 
-/** Entrada Proyecto Mttos: rango de horas + cantidad de máquinas iguales. */
+/** Entrada Proyector Mttos: rango de horas + cantidad de máquinas iguales. */
 export interface ProjectMttosQuoteInput {
   marca: string;
   modelo: string;
@@ -194,7 +194,7 @@ export interface ProjectMttosFreqOcurrencia {
   ocurrencias: number;
 }
 
-/** Resultado Proyecto Mttos — mismo detalle que calculadora + metadatos de rango. */
+/** Resultado Proyector Mttos — mismo detalle que calculadora + metadatos de rango. */
 export interface ProjectMttosQuoteResult extends PreventiveQuoteResult {
   horaInicio: number;
   horaFinal: number;
@@ -351,4 +351,84 @@ export interface ProjectedMaintenanceKpis {
   oportunidadesPorMes: Array<{ mes: string; total: number; enviadas: number; pendientes: number }>;
   insumosProyectadosTotal: number;
   insumosPorTipo: Array<{ tipo: string; total: number; cantidad: number }>;
+}
+
+export type EncuestaOportunidadEstado =
+  | 'disponible'
+  | 'en_proceso'
+  | 'encuestada'
+  | 'no_contesta'
+  | 'descartada';
+
+/** Cola mensual de servicios cerrados pendientes de encuesta. */
+export interface EncuestaOportunidad {
+  id: string;
+  ott: string;
+  cliente: string;
+  tipo_servicio?: string | null;
+  fecha_servicio?: string | null;
+  equipo?: string | null;
+  marca?: string | null;
+  sede?: string | null;
+  telefono_contacto?: string | null;
+  email?: string | null;
+  nit?: string | null;
+  creado_origen?: string | null;
+  periodo_carga?: string | null;
+  estado: EncuestaOportunidadEstado;
+  clave: string;
+  import_batch_id?: string | null;
+  encuesta_realizada_id?: string | null;
+  activo: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+/** Respuesta de encuesta (Microsoft Forms / Excel). */
+export interface EncuestaRealizada {
+  id: string;
+  forms_id: string;
+  observaciones?: string | null;
+  cliente?: string | null;
+  creado?: string | null;
+  encuestado?: string | null;
+  correo_diligencia?: string | null;
+  persona_encuestada?: string | null;
+  /** En el export Forms suele traer la OTT. */
+  descripcion?: string | null;
+  correo_responsable?: string | null;
+  correo?: string | null;
+  servicio_en_instalaciones?: string | null;
+  calif_comportamientos_epp?: string | null;
+  uso_epp_acorde?: string | null;
+  tipo_comunicacion?: string | null;
+  encargado_area?: string | null;
+  tiempo_solucion_oportuno?: string | null;
+  solicitud_resuelta?: string | null;
+  porque_tiempo_no_oportuno?: string | null;
+  porque_solucion_no_oportuno?: string | null;
+  porque_no_resuelto?: string | null;
+  otra_abierta?: string | null;
+  calif_atencion_tecnico?: string | null;
+  porque_atencion_menor_4?: string | null;
+  porque_atencion_tecnico?: string | null;
+  valor_servicio?: string | null;
+  porque_valor_alto?: string | null;
+  tipo_cliente?: string | null;
+  nps?: number | null;
+  porque_nps?: string | null;
+  respuesta?: string | null;
+  respuesta_solicitud?: string | null;
+  conclusion?: string | null;
+  plan_accion?: string | null;
+  modificado?: string | null;
+  tiempo_respuesta_cotizacion?: string | null;
+  sede?: string | null;
+  creado_por?: string | null;
+  oportunidad_id?: string | null;
+  clave: string;
+  import_batch_id?: string | null;
+  activo: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
 }

@@ -31,7 +31,7 @@ export interface QuotePdfInput {
   quote: PreventiveQuoteResult;
   travelTimeHours?: number;
   selectedMachine?: TelemetriaEquipo | null;
-  /** Si viene, el PDF se titula como Proyecto Mttos (rango + cantidad). */
+  /** Si viene, el PDF se titula como Proyector Mttos (rango + cantidad). */
   projectMeta?: QuotePdfProjectMeta;
 }
 
@@ -203,7 +203,7 @@ function addHeader(
   doc.setTextColor(71, 85, 105);
   const rightX = PAGE_MARGIN + CONTENT_WIDTH;
   doc.text(
-    isProject ? 'Proyecto Mantenimientos Preventivos' : 'Cotización Mantenimiento Preventivo',
+    isProject ? 'Proyector Mantenimientos Preventivos' : 'Cotización Mantenimiento Preventivo',
     rightX,
     PAGE_MARGIN + 3,
     { align: 'right' }
@@ -547,7 +547,7 @@ export async function downloadPreventiveQuotePdf(input: QuotePdfInput): Promise<
   doc.save(fileName);
 }
 
-/** PDF de Proyecto Mttos (reutiliza layout de calculadora con metadatos de rango). */
+/** PDF de Proyector Mttos (reutiliza layout de calculadora con metadatos de rango). */
 export async function downloadProjectMttosQuotePdf(input: QuotePdfInput): Promise<void> {
   if (!input.projectMeta) {
     throw new Error('Faltan datos de rango para el PDF de proyecto');

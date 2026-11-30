@@ -22,6 +22,7 @@ const VALID_ROLES = new Set([
   'Coordinator',
   'Sales Advisor',
   'Technician',
+  'Surveyor',
   'Viewer',
 ]);
 
@@ -30,6 +31,7 @@ const APP_ROLE_TO_DB: Record<string, string> = {
   Coordinator: 'coordinador',
   'Sales Advisor': 'asesor_comercial',
   Technician: 'tecnico',
+  Surveyor: 'encuestador',
   Viewer: 'visualizador',
 };
 

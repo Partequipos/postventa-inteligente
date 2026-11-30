@@ -28,6 +28,7 @@ const ROLE_LABELS: Record<UserRole, string> = {
   Coordinator: 'Coordinador',
   'Sales Advisor': 'Asesor',
   Technician: 'Técnico',
+  Surveyor: 'Encuestador',
   Viewer: 'Visualizador',
 };
 

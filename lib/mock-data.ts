@@ -7,7 +7,13 @@
 export type MachineStatus = "operational" | "maintenance" | "idle" | "critical";
 export type MaintenanceStatus = "scheduled" | "in_progress" | "completed" | "overdue";
 export type PartCategory = "filtros" | "correas" | "lubricantes" | "hidraulicos" | "electrico" | "neumaticos" | "frenos" | "motor";
-export type UserRole = "Administrator" | "Coordinator" | "Sales Advisor" | "Technician" | "Viewer";
+export type UserRole =
+  | "Administrator"
+  | "Coordinator"
+  | "Sales Advisor"
+  | "Technician"
+  | "Surveyor"
+  | "Viewer";
 export type AuditAction = "CREATE" | "UPDATE" | "DELETE" | "VIEW" | "EXPORT" | "LOGIN" | "LOGOUT";
 
 export interface Machine {

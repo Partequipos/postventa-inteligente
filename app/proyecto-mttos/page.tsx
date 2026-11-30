@@ -207,7 +207,7 @@ export default function ProyectoMttosPage() {
               <Layers className="w-4 h-4 text-white" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-foreground">Proyecto Mttos</h2>
+              <h2 className="text-sm font-semibold text-foreground">Proyector Mttos</h2>
               <p className="text-xs text-muted-foreground">
                 Cotice mantenimientos preventivos por rango de horas y cantidad de máquinas
               </p>

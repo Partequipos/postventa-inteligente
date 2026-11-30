@@ -10,6 +10,7 @@ const ROLE_MAP: Record<string, UserRole> = {
   coordinador: 'Coordinator',
   asesor_comercial: 'Sales Advisor',
   tecnico: 'Technician',
+  encuestador: 'Surveyor',
   visualizador: 'Viewer',
 };
 
@@ -32,6 +33,7 @@ const PERMISSIONS_BY_ROLE: Record<UserRole, string[]> = {
     'machines:read',
   ],
   Technician: ['machines:read', 'maintenance:read', 'maintenance:write', 'parts:read'],
+  Surveyor: ['encuestas:read', 'encuestas:write', 'dashboard:read'],
   Viewer: ['dashboard:read', 'reports:read'],
 };
 
@@ -46,6 +48,7 @@ export function mapAppRoleToDb(role: UserRole): string {
     Coordinator: 'coordinador',
     'Sales Advisor': 'asesor_comercial',
     Technician: 'tecnico',
+    Surveyor: 'encuestador',
     Viewer: 'visualizador',
   };
   return reverse[role];

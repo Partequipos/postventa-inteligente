@@ -8,15 +8,17 @@ export const PERM_ROLES: UserRole[] = [
   'Coordinator',
   'Sales Advisor',
   'Technician',
+  'Surveyor',
   'Viewer',
 ];
 
 export const MODULE_PATHS: Record<string, string> = {
   'Panel Principal': '/dashboard',
   Calculadora: '/calculator',
-  'Proyecto Mttos': '/proyecto-mttos',
+  'Proyector Mttos': '/proyecto-mttos',
   'Mantenimiento Proyectado': '/projected-maintenance',
   LCC: '/lcc',
+  Encuestas: '/encuestas',
   'Repuestos CPP': '/cpp',
   'Panel Ejecutivo': '/executive-dashboard',
   Administración: '/administration',
