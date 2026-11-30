@@ -65,6 +65,13 @@ export const DEFAULT_MODULE_ACCESS: Record<string, Record<UserRole, boolean>> = 
     Technician: false,
     Viewer: false,
   },
+  'Proyecto Mttos': {
+    Administrator: true,
+    Coordinator: true,
+    'Sales Advisor': true,
+    Technician: false,
+    Viewer: false,
+  },
   'Mantenimiento Proyectado': {
     Administrator: true,
     Coordinator: true,

@@ -20,10 +20,19 @@ const CONTENT_WIDTH = PAGE_WIDTH - PAGE_MARGIN * 2;
 const COST_BLOCK_HEIGHT = 22;
 const FOOTER_Y = PAGE_HEIGHT - 5;
 
+export interface QuotePdfProjectMeta {
+  horaInicio: number;
+  horaFinal: number;
+  cantidadMaquinas: number;
+  primerasIncluidas?: number[];
+}
+
 export interface QuotePdfInput {
   quote: PreventiveQuoteResult;
   travelTimeHours?: number;
   selectedMachine?: TelemetriaEquipo | null;
+  /** Si viene, el PDF se titula como Proyecto Mttos (rango + cantidad). */
+  projectMeta?: QuotePdfProjectMeta;
 }
 
 interface JsPdfWithAutoTable extends jsPDF {
@@ -167,13 +176,18 @@ function addHeader(
   logoDataUrl: string | null,
   input: QuotePdfInput
 ): number {
-  const { quote, travelTimeHours } = input;
-  const horometroLabel = quote.paquetePrimeras
-    ? PRIMERAS_LABELS[quote.paquetePrimeras]
-    : `${quote.hours.toLocaleString('es-CO')} h`;
-  const frecuencias = quote.paquetePrimeras
-    ? PRIMERAS_LABELS[quote.paquetePrimeras]
-    : quote.frecuenciasAplicadas.map((f) => `${f}`).join(', ');
+  const { quote, travelTimeHours, projectMeta } = input;
+  const isProject = Boolean(projectMeta);
+  const horometroLabel = projectMeta
+    ? `${projectMeta.horaInicio.toLocaleString('es-CO')} → ${projectMeta.horaFinal.toLocaleString('es-CO')} h`
+    : quote.paquetePrimeras
+      ? PRIMERAS_LABELS[quote.paquetePrimeras]
+      : `${quote.hours.toLocaleString('es-CO')} h`;
+  const frecuencias = projectMeta
+    ? quote.frecuenciasAplicadas.map((f) => `${f}`).join(', ')
+    : quote.paquetePrimeras
+      ? PRIMERAS_LABELS[quote.paquetePrimeras]
+      : quote.frecuenciasAplicadas.map((f) => `${f}`).join(', ');
 
   if (logoDataUrl) {
     doc.addImage(logoDataUrl, 'PNG', PAGE_MARGIN, PAGE_MARGIN - 1, 38, 12);
@@ -188,7 +202,12 @@ function addHeader(
   doc.setFontSize(7.5);
   doc.setTextColor(71, 85, 105);
   const rightX = PAGE_MARGIN + CONTENT_WIDTH;
-  doc.text('Cotización Mantenimiento Preventivo', rightX, PAGE_MARGIN + 3, { align: 'right' });
+  doc.text(
+    isProject ? 'Proyecto Mantenimientos Preventivos' : 'Cotización Mantenimiento Preventivo',
+    rightX,
+    PAGE_MARGIN + 3,
+    { align: 'right' }
+  );
   doc.text(formatDateEs(new Date()), rightX, PAGE_MARGIN + 8, { align: 'right' });
 
   autoTable(doc, {
@@ -211,18 +230,18 @@ function addHeader(
         quote.brand,
         'Modelo',
         quote.model,
-        'Horómetro',
+        isProject ? 'Rango h' : 'Horómetro',
         horometroLabel,
         'Freq. (h)',
-        frecuencias,
+        truncate(frecuencias, 40),
       ],
       [
         'Km',
         `${quote.kilometers.toLocaleString('es-CO')}`,
         'Viaje',
         `${travelTimeHours ?? 0} h`,
-        '',
-        '',
+        isProject ? 'Cant. máq.' : '',
+        isProject ? String(projectMeta?.cantidadMaquinas ?? 1) : '',
         '',
         '',
       ],
@@ -523,6 +542,15 @@ export async function downloadPreventiveQuotePdf(input: QuotePdfInput): Promise<
   const doc = buildSinglePagePdf(input, logoDataUrl);
 
   const stamp = new Date().toISOString().slice(0, 10);
-  const fileName = `cotizacion-${sanitizeFilePart(input.quote.brand)}-${sanitizeFilePart(input.quote.model)}-${stamp}.pdf`;
+  const prefix = input.projectMeta ? 'proyecto-mttos' : 'cotizacion';
+  const fileName = `${prefix}-${sanitizeFilePart(input.quote.brand)}-${sanitizeFilePart(input.quote.model)}-${stamp}.pdf`;
   doc.save(fileName);
+}
+
+/** PDF de Proyecto Mttos (reutiliza layout de calculadora con metadatos de rango). */
+export async function downloadProjectMttosQuotePdf(input: QuotePdfInput): Promise<void> {
+  if (!input.projectMeta) {
+    throw new Error('Faltan datos de rango para el PDF de proyecto');
+  }
+  await downloadPreventiveQuotePdf(input);
 }

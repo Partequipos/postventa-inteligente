@@ -18,6 +18,7 @@ import {
   AlertTriangle,
   Upload,
   Cog,
+  Layers,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { useUserStore } from "@/store";
@@ -143,6 +144,19 @@ function buildModuleCards(badges: DashboardModuleBadges): ModuleCard[] {
       badgeBg: "#fef2f2",
       badgeText: "#b91c1c",
       href: "/calculator",
+    },
+    {
+      id: "proyecto-mttos",
+      icon: <Layers size={26} />,
+      iconColor: "#b45309",
+      accentColor: "#b45309",
+      title: "Proyecto Mttos",
+      description:
+        "Cotiza mantenimientos preventivos por rango de horas y cantidad de máquinas iguales",
+      badge: "Rango de horas",
+      badgeBg: "#fffbeb",
+      badgeText: "#b45309",
+      href: "/proyecto-mttos",
     },
     {
       id: "projected",

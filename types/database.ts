@@ -177,6 +177,36 @@ export interface PreventiveQuoteResult {
   };
 }
 
+/** Entrada Proyecto Mttos: rango de horas + cantidad de máquinas iguales. */
+export interface ProjectMttosQuoteInput {
+  marca: string;
+  modelo: string;
+  horaInicio: number;
+  horaFinal: number;
+  /** Cantidad de máquinas del mismo modelo (multiplica MO e insumos). */
+  cantidadMaquinas: number;
+  kmTrayecto: number;
+  horasTrayecto: number;
+}
+
+export interface ProjectMttosFreqOcurrencia {
+  frecuencia: MaintenanceFrequencyHours;
+  ocurrencias: number;
+}
+
+/** Resultado Proyecto Mttos — mismo detalle que calculadora + metadatos de rango. */
+export interface ProjectMttosQuoteResult extends PreventiveQuoteResult {
+  horaInicio: number;
+  horaFinal: number;
+  cantidadMaquinas: number;
+  /** Conteos de la fórmula intervalo en el rango. */
+  frecuenciaOcurrencias: ProjectMttosFreqOcurrencia[];
+  /** Paquetes “Primeras” incluidos por caer en el rango. */
+  primerasIncluidas: PrimerasHoras[];
+  /** Cantidad de hitos de mtto (visitas de fórmula) en el rango. */
+  visitasEstimadas: number;
+}
+
 export interface TelemetriaEquipo {
   id: string;
   titulo?: string | null;
