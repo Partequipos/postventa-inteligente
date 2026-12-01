@@ -42,6 +42,7 @@ import {
   useImportEncuestasRealizadas,
   useUpdateOportunidadEstado,
 } from '@/hooks/use-encuestas';
+import { EncuestasFormsConnectCard } from '@/components/modules/encuestas-forms-connect-card';
 import {
   downloadEncuestaOportunidadesTemplate,
   downloadEncuestasRealizadasTemplate,
@@ -579,18 +580,16 @@ export default function EncuestasPage() {
         </TabsContent>
 
         <TabsContent value="realizadas" className="mt-3 space-y-3">
-          <Card className="shadow-sm">
-            <CardHeader className="py-3 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle className="text-sm">Encuestas realizadas</CardTitle>
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+            <Card className="shadow-sm">
+              <CardHeader className="py-3 pb-2">
+                <CardTitle className="text-sm">Opción 1 · Importar Excel (Forms / plantilla)</CardTitle>
+                <p className="text-xs text-muted-foreground pt-1">
+                  Descargue la plantilla o exporte Microsoft Forms a Excel y cárguelo aquí.
+                </p>
+              </CardHeader>
+              <CardContent className="pt-0 pb-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    ref={realFileRef}
-                    type="file"
-                    accept=".xlsx,.xls,.csv"
-                    className="hidden"
-                    onChange={(e) => void handleImportReal(e.target.files?.[0] ?? null)}
-                  />
                   <Button
                     type="button"
                     variant="outline"
@@ -621,6 +620,22 @@ export default function EncuestasPage() {
                     Importar Forms (Excel)
                   </Button>
                 </div>
+              </CardContent>
+            </Card>
+            <EncuestasFormsConnectCard />
+          </div>
+
+          <Card className="shadow-sm">
+            <CardHeader className="py-3 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="text-sm">Encuestas realizadas</CardTitle>
+                <input
+                  ref={realFileRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  className="hidden"
+                  onChange={(e) => void handleImportReal(e.target.files?.[0] ?? null)}
+                />
               </div>
               <div className="flex flex-wrap gap-2">
                 <div className="relative">

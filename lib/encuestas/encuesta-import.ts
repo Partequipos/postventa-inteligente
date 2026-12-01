@@ -239,11 +239,18 @@ function mapOportunidadRow(
   };
 }
 
-function mapRealizadaRow(
+/**
+ * Mapea un registro plano (Excel / Power Automate / Forms) a fila de encuesta.
+ * `fallbackFormsId` permite webhook sin columna ID explícita.
+ */
+export function mapEncuestaRealizadaFromRecord(
   row: Record<string, string>,
-  excelRow: number
+  excelRow = 0,
+  fallbackFormsId?: string | null
 ): EncuestaRealizadaImportRow | null {
-  const forms_id = getField(row, 'ID', 'Id', 'forms_id', 'Id respuesta');
+  const forms_id =
+    getField(row, 'ID', 'Id', 'forms_id', 'Id respuesta', 'responseId', 'Response Id') ||
+    (fallbackFormsId ?? '').trim();
   if (!forms_id) return null;
 
   const creadoRaw = getField(row, 'Creado', 'Start time', 'Completion time');
@@ -344,6 +351,13 @@ function mapRealizadaRow(
     clave: `forms:${forms_id}`,
     excelRow,
   };
+}
+
+function mapRealizadaRow(
+  row: Record<string, string>,
+  excelRow: number
+): EncuestaRealizadaImportRow | null {
+  return mapEncuestaRealizadaFromRecord(row, excelRow);
 }
 
 export function parseEncuestaOportunidadesFile(file: ArrayBuffer): {

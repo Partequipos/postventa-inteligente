@@ -147,7 +147,14 @@ Local (`.env.local`) y en Vercel → Project → Settings → Environment Variab
 NEXT_PUBLIC_APP_URL=https://tu-app.vercel.app
 NEXT_PUBLIC_SUPABASE_URL=https://obhgdgnozeaneljprudd.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=tu-anon-public-key
+SUPABASE_SERVICE_ROLE_KEY=tu-service-role-key
+ENCUESTAS_FORMS_WEBHOOK_SECRET=token-largo-para-power-automate
 ```
+
+Webhook Microsoft Forms (Power Automate → POST):
+
+`POST /api/encuestas/forms-webhook`  
+Header: `Authorization: Bearer <ENCUESTAS_FORMS_WEBHOOK_SECRET>`
 
 ## Despliegue en Vercel
 
