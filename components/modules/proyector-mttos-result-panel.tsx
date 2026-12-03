@@ -85,7 +85,7 @@ export function ProyectorMttosResultPanel({
 
       <SectionFrame
         variant="catalog"
-        chipLabel="Actividades · Fluidos · Consumibles · Repuestos"
+        chipLabel="Actividades · Fluidos · Repuestos"
         className="p-4 pt-5"
       >
         <Tabs defaultValue="activities">
@@ -106,15 +106,6 @@ export function ProyectorMttosResultPanel({
               Fluidos
               <Badge variant="secondary" className="ml-1.5 text-xs font-normal">
                 {quote.fluids.length}
-              </Badge>
-            </TabsTrigger>
-            <TabsTrigger
-              value="consumables"
-              className="text-sm data-[state=active]:bg-[#16a34a] data-[state=active]:text-white"
-            >
-              Consumibles
-              <Badge variant="secondary" className="ml-1.5 text-xs font-normal">
-                {quote.consumables.length}
               </Badge>
             </TabsTrigger>
             <TabsTrigger
@@ -192,9 +183,6 @@ export function ProyectorMttosResultPanel({
 
           <TabsContent value="fluids" className="mt-0">
             <InsumoTable emptyLabel="Fluido" rows={quote.fluids} showAceite />
-          </TabsContent>
-          <TabsContent value="consumables" className="mt-0">
-            <InsumoTable emptyLabel="Consumible" rows={quote.consumables} />
           </TabsContent>
           <TabsContent value="parts" className="mt-0">
             <div className="overflow-x-auto">

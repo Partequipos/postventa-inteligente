@@ -407,7 +407,7 @@ export default function ProyectoMttosPage() {
                     Configure uno o varios cálculos (máx. {PROYECTOR_MAX_SCENARIOS}), cada uno
                     con su marca, modelo y rango. Expanda solo el panel que esté editando y
                     pulse Calcular. Tras calcular, el bloque de configuración se contrae para
-                    ver actividades, consumibles y fluidos; puede expandirlo de nuevo cuando
+                    ver actividades, fluidos y repuestos; puede expandirlo de nuevo cuando
                     quiera.
                   </p>
                 </div>
@@ -484,7 +484,7 @@ export default function ProyectoMttosPage() {
                     ))}
                     <p className="text-[11px] text-muted-foreground pt-1 flex items-start gap-1">
                       <AlertCircle className="w-3 h-3 mt-0.5 shrink-0" />
-                      Fluidos, consumibles y repuestos: listado (sin precio SAP).
+                      Fluidos y repuestos: listado (sin precio SAP).
                     </p>
                   </div>
                   <Separator className="my-3" />
