@@ -2,14 +2,18 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   fetchMarcas,
   fetchModelos,
+  fetchLineas,
   fetchTiposItem,
+  fetchTiposCatalogo,
   fetchPrimerasDisponibles,
   calculatePreventiveMaintenance,
   registerTemparioImport,
   fetchTempariosAdmin,
+  createTempario,
   updateTempario,
   updateTempariosBulk,
   deactivateTempario,
+  type TemparioCreateInput,
   type TempariosAdminQuery,
 } from '@/services/calculadora.service';
 import type {
@@ -64,6 +68,23 @@ export function useCalculadoraTipos() {
   });
 }
 
+export function useTemparioLineas(marca: string) {
+  const scoped = Boolean(marca) && marca !== 'all';
+  return useQuery({
+    queryKey: ['calculadora', 'lineas', scoped ? marca : 'all'],
+    queryFn: () => fetchLineas(scoped ? marca : ''),
+    staleTime: 60 * 1000,
+  });
+}
+
+export function useTemparioTiposCatalogo() {
+  return useQuery({
+    queryKey: ['calculadora', 'tipos-catalogo'],
+    queryFn: fetchTiposCatalogo,
+    staleTime: 60 * 1000,
+  });
+}
+
 export function useCalculatePreventive() {
   return useMutation({
     mutationFn: (input: PreventiveQuoteInput) => calculatePreventiveMaintenance(input),
@@ -86,6 +107,22 @@ export function useTempariosAdmin(query: TempariosAdminQuery) {
     queryKey: ['calculadora', 'temparios-admin', query],
     queryFn: () => fetchTempariosAdmin(query),
     staleTime: 30 * 1000,
+  });
+}
+
+export function useCreateTempario() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      input,
+      createdBy,
+    }: {
+      input: TemparioCreateInput;
+      createdBy?: string;
+    }) => createTempario(input, createdBy),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['calculadora'] });
+    },
   });
 }
 

@@ -6,6 +6,7 @@ import {
   Database,
   Download,
   Pencil,
+  Plus,
   Search,
   Trash2,
   RefreshCw,
@@ -18,11 +19,15 @@ import { isSupabaseConfigured } from '@/lib/supabase/client';
 import {
   useTemparioImport,
   useTempariosAdmin,
+  useCreateTempario,
   useUpdateTempario,
   useDeactivateTempario,
   useCalculadoraMarcas,
+  useCalculadoraModelos,
   useTemparioModelosFiltro,
+  useTemparioLineas,
   useCalculadoraTipos,
+  useTemparioTiposCatalogo,
   useUpdateTempariosBulk,
 } from '@/hooks/use-calculadora';
 import { useUserStore } from '@/store';
@@ -130,6 +135,40 @@ function toEditForm(row: TemparioMantenimiento): EditForm {
     avisos_claves: row.avisos_claves ?? '',
     precio_unitario: String(row.precio_unitario ?? 0),
     activo: row.activo,
+  };
+}
+
+type CreateForm = {
+  marca: string;
+  linea: string;
+  modelo: string;
+  tipo_item: TemparioTipoItem;
+  tipo_catalogo: string;
+  item: string;
+  unidad_medida: string;
+  cantidad: string;
+  frecuencia_horas: string;
+  tiempo_horas: string;
+  avisos_claves: string;
+};
+
+function emptyCreateForm(defaults?: {
+  marca?: string;
+  modelo?: string;
+}): CreateForm {
+  const tipo: TemparioTipoItem = 'Repuesto';
+  return {
+    marca: defaults?.marca && defaults.marca !== 'all' ? defaults.marca : '',
+    linea: '',
+    modelo: defaults?.modelo && defaults.modelo !== 'all' ? defaults.modelo : '',
+    tipo_item: tipo,
+    tipo_catalogo: modelo2ToTipoCatalogo(tipo),
+    item: '',
+    unidad_medida: 'Unidad',
+    cantidad: '1',
+    frecuencia_horas: '250',
+    tiempo_horas: '0',
+    avisos_claves: '',
   };
 }
 
@@ -305,6 +344,8 @@ export function CalculadoraAdminImport() {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<TemparioMantenimiento | null>(null);
   const [form, setForm] = useState<EditForm | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createForm, setCreateForm] = useState<CreateForm>(() => emptyCreateForm());
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkForm, setBulkForm] = useState<BulkForm>(emptyBulkForm);
@@ -312,6 +353,7 @@ export function CalculadoraAdminImport() {
   const [savingObservacionId, setSavingObservacionId] = useState<string | null>(null);
 
   const importMutation = useTemparioImport();
+  const createMutation = useCreateTempario();
   const updateMutation = useUpdateTempario();
   const bulkMutation = useUpdateTempariosBulk();
   const deactivateMutation = useDeactivateTempario();
@@ -319,8 +361,20 @@ export function CalculadoraAdminImport() {
   const marcas: string[] = marcasData ?? [];
   const { data: modelosData } = useTemparioModelosFiltro(marca);
   const modelos: string[] = modelosData ?? [];
+  const { data: createModelosData } = useCalculadoraModelos(createForm.marca);
+  const createModelos: string[] = createModelosData ?? [];
+  const { data: createLineasData } = useTemparioLineas(createForm.marca || 'all');
+  const createLineas: string[] = createLineasData ?? [];
   const { data: tiposData } = useCalculadoraTipos();
   const tipos: string[] = tiposData ?? [];
+  const { data: catalogosData } = useTemparioTiposCatalogo();
+  const catalogosBase: string[] = catalogosData ?? [];
+  const catalogoOptions = useMemo(() => {
+    const derived = modelo2ToTipoCatalogo(createForm.tipo_item);
+    return Array.from(new Set([derived, ...catalogosBase].filter(Boolean))).sort((a, b) =>
+      a.localeCompare(b, 'es')
+    );
+  }, [catalogosBase, createForm.tipo_item]);
 
   const adminQuery = useMemo(
     () => ({
@@ -367,6 +421,85 @@ export function CalculadoraAdminImport() {
   const closeEdit = () => {
     setEditing(null);
     setForm(null);
+  };
+
+  const openCreate = () => {
+    setCreateForm(emptyCreateForm({ marca, modelo }));
+    setCreateOpen(true);
+  };
+
+  const closeCreate = () => {
+    setCreateOpen(false);
+  };
+
+  const setCreateField = <K extends keyof CreateForm>(key: K, value: CreateForm[K]) => {
+    setCreateForm((prev) => {
+      if (key === 'tipo_item') {
+        const tipo = value as TemparioTipoItem;
+        return {
+          ...prev,
+          tipo_item: tipo,
+          tipo_catalogo: modelo2ToTipoCatalogo(tipo),
+        };
+      }
+      if (key === 'marca') {
+        return { ...prev, marca: value as string, modelo: '', linea: '' };
+      }
+      return { ...prev, [key]: value };
+    });
+  };
+
+  const handleCreate = async () => {
+    if (!createForm.marca.trim() || !createForm.modelo.trim() || !createForm.item.trim()) {
+      toast.error('Marca, Modelo e Ítem son obligatorios');
+      return;
+    }
+    if (!marcas.includes(createForm.marca.trim())) {
+      toast.error('Seleccione una marca existente en la base de datos');
+      return;
+    }
+    if (!createModelos.includes(createForm.modelo.trim())) {
+      toast.error('Seleccione un modelo existente para esa marca');
+      return;
+    }
+
+    const freq = Number(createForm.frecuencia_horas) as MaintenanceFrequencyHours;
+    if (!FRECUENCIAS.includes(freq)) {
+      toast.error('Frecuencia inválida');
+      return;
+    }
+
+    try {
+      const created = await createMutation.mutateAsync({
+        createdBy: updatedBy,
+        input: {
+          marca: createForm.marca.trim(),
+          linea: createForm.linea.trim() || null,
+          modelo: createForm.modelo.trim(),
+          tipo_item: createForm.tipo_item,
+          tipo_catalogo: createForm.tipo_catalogo.trim() || modelo2ToTipoCatalogo(createForm.tipo_item),
+          item: createForm.item.trim(),
+          unidad_medida: createForm.unidad_medida.trim() || 'Unidad',
+          cantidad: Number(createForm.cantidad) || 1,
+          frecuencia_horas: freq,
+          tiempo_horas: Number(createForm.tiempo_horas) || 0,
+          avisos_claves: createForm.avisos_claves.trim() || null,
+        },
+      });
+      toast.success('Registro agregado', {
+        description: `ID BD: ${created.legacy_id ?? created.id.slice(0, 8)} · ${created.marca} ${created.modelo}`,
+      });
+      setMarca(created.marca);
+      setModelo(created.modelo);
+      setTipo(created.tipo_item);
+      setSearch('');
+      setSearchInput('');
+      setPage(1);
+      clearSelection();
+      closeCreate();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo crear el registro');
+    }
   };
 
   const saveObservacion = async (id: string, next: string) => {
@@ -687,6 +820,16 @@ export function CalculadoraAdminImport() {
                   </Button>
                   <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1.5 border-[#cf1b22]/40 text-[#cf1b22] hover:bg-[#cf1b22]/5"
+                    onClick={openCreate}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Agregar registro
+                  </Button>
+                  <Button
+                    type="button"
                     size="sm"
                     className="h-8 bg-[#cf1b22] hover:bg-[#a51519] text-white"
                     disabled={selectedIds.length === 0}
@@ -868,6 +1011,198 @@ export function CalculadoraAdminImport() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <Dialog open={createOpen} onOpenChange={(open) => !open && closeCreate()}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Agregar registro de tempario</DialogTitle>
+            <DialogDescription>
+              El ID lo genera la base de datos (UUID). Marca y modelo deben existir ya en
+              temparios. Catálogo se sugiere según el tipo ítem (Modelo2).
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 py-2">
+            <Field label="Marca *">
+              <Select
+                value={createForm.marca || undefined}
+                onValueChange={(v) => setCreateField('marca', v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Seleccione marca" />
+                </SelectTrigger>
+                <SelectContent>
+                  {marcas.map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {m}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Línea">
+              {createLineas.length > 0 ? (
+                <Select
+                  value={createForm.linea || '__none__'}
+                  onValueChange={(v) =>
+                    setCreateField('linea', v === '__none__' ? '' : v)
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Línea (opcional)" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Sin línea</SelectItem>
+                    {createLineas.map((l) => (
+                      <SelectItem key={l} value={l}>
+                        {l}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  value={createForm.linea}
+                  onChange={(e) => setCreateField('linea', e.target.value)}
+                  placeholder="Opcional"
+                />
+              )}
+            </Field>
+            <Field label="Modelo *">
+              <Select
+                value={createForm.modelo || undefined}
+                onValueChange={(v) => setCreateField('modelo', v)}
+                disabled={!createForm.marca}
+              >
+                <SelectTrigger>
+                  <SelectValue
+                    placeholder={
+                      createForm.marca ? 'Seleccione modelo' : 'Elija marca primero'
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {createModelos.map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {m}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Tipo ítem (Modelo2) *">
+              <Select
+                value={createForm.tipo_item}
+                onValueChange={(v) => setCreateField('tipo_item', v as TemparioTipoItem)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TIPOS_ITEM.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {t}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Catálogo *">
+              <Select
+                value={createForm.tipo_catalogo || undefined}
+                onValueChange={(v) => setCreateField('tipo_catalogo', v)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Catálogo" />
+                </SelectTrigger>
+                <SelectContent>
+                  {catalogoOptions.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Frecuencia (horas)">
+              <Select
+                value={createForm.frecuencia_horas}
+                onValueChange={(v) => setCreateField('frecuencia_horas', v)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {FRECUENCIAS.map((f) => (
+                    <SelectItem key={f} value={String(f)}>
+                      {f} h
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Ítem *" className="sm:col-span-2">
+              <Input
+                value={createForm.item}
+                onChange={(e) => setCreateField('item', e.target.value)}
+                placeholder="Descripción del ítem / actividad / fluido…"
+              />
+            </Field>
+            <Field label="Unidad de medida">
+              <Input
+                value={createForm.unidad_medida}
+                onChange={(e) => setCreateField('unidad_medida', e.target.value)}
+              />
+            </Field>
+            <Field label="Cantidad">
+              <Input
+                type="number"
+                min={0}
+                step="0.001"
+                value={createForm.cantidad}
+                onChange={(e) => setCreateField('cantidad', e.target.value)}
+              />
+            </Field>
+            <Field label="Tiempo (horas)">
+              <Input
+                type="number"
+                min={0}
+                step="0.1"
+                value={createForm.tiempo_horas}
+                onChange={(e) => setCreateField('tiempo_horas', e.target.value)}
+              />
+            </Field>
+            <Field label="Observaciones" className="sm:col-span-2">
+              <Textarea
+                rows={2}
+                value={createForm.avisos_claves}
+                onChange={(e) => setCreateField('avisos_claves', e.target.value)}
+              />
+            </Field>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" onClick={closeCreate}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              className="bg-[#cf1b22] hover:bg-[#a51519] text-white"
+              onClick={() => void handleCreate()}
+              disabled={createMutation.isPending}
+            >
+              {createMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Guardando…
+                </>
+              ) : (
+                'Agregar a la tabla'
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={Boolean(editing && form)} onOpenChange={(open) => !open && closeEdit()}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">

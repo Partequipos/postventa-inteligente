@@ -1,6 +1,8 @@
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import type {
+  MaintenanceFrequencyHours,
   TemparioMantenimiento,
+  TemparioTipoItem,
   TemparioUpdatePatch,
   PreventiveQuoteInput,
   PreventiveQuoteResult,
@@ -8,12 +10,39 @@ import type {
 } from '@/types/database';
 import { buildPreventiveQuote, normalizeEquipKey } from '@/lib/calculadora/build-quote';
 import { esPaquetePrimeras, PRIMERAS_FRECUENCIAS } from '@/lib/maintenance-frequency';
-import { resolveModelo2 } from '@/lib/calculadora/tempario-classify';
+import {
+  modelo2ToTipoCatalogo,
+  resolveModelo2,
+} from '@/lib/calculadora/tempario-classify';
 import {
   MOCK_TEMPARIOS,
   getMockMarcas,
   getMockModelos,
 } from '@/lib/mock-temparios';
+
+/** Alta manual desde Administración. No envía `id` ni `legacy_id`: el UUID lo genera la BD. */
+export type TemparioCreateInput = {
+  marca: string;
+  linea?: string | null;
+  modelo: string;
+  tipo_item: TemparioTipoItem;
+  tipo_catalogo?: string | null;
+  item: string;
+  unidad_medida?: string;
+  cantidad?: number;
+  frecuencia_horas?: MaintenanceFrequencyHours;
+  tiempo_horas?: number;
+  aceite_homologado?: string | null;
+  referencia_genuina?: string | null;
+  ref_sap_dispel?: string | null;
+  ref_sap_original?: string | null;
+  referencia_stal?: string | null;
+  referencia_fleetguard?: string | null;
+  referencia_donaldson?: string | null;
+  procedimiento?: string | null;
+  avisos_claves?: string | null;
+  precio_unitario?: number;
+};
 
 /** Copia mutable para modo demo (sin Supabase) */
 let mockStore: TemparioMantenimiento[] = MOCK_TEMPARIOS.map((t) => ({ ...t }));
@@ -411,6 +440,163 @@ export async function fetchAllTempariosAdmin(
   }
 
   return collected;
+}
+
+export async function fetchLineas(marca = ''): Promise<string[]> {
+  const scopedMarca = marca?.trim() && marca !== 'all' ? marca.trim() : '';
+
+  if (!isSupabaseConfigured()) {
+    return sortEs(
+      Array.from(
+        new Set(
+          mockStore
+            .filter((t) => t.activo && (!scopedMarca || t.marca === scopedMarca))
+            .map((t) => (t.linea ?? '').trim())
+            .filter(Boolean)
+        )
+      )
+    );
+  }
+
+  const supabase = getSupabaseClient();
+  const lineas = new Set<string>();
+  const pageSize = 1000;
+  let from = 0;
+  for (;;) {
+    let pageQuery = supabase
+      .from('temparios_mantenimiento')
+      .select('linea')
+      .eq('activo', true);
+    if (scopedMarca) {
+      pageQuery = pageQuery.eq('marca', scopedMarca);
+    }
+    const { data: page, error } = await pageQuery.range(from, from + pageSize - 1);
+    if (error) break;
+    if (!page?.length) break;
+    page.forEach((r) => {
+      const linea = String(r.linea ?? '').trim();
+      if (linea) lineas.add(linea);
+    });
+    if (page.length < pageSize) break;
+    from += pageSize;
+  }
+  return sortEs(Array.from(lineas));
+}
+
+export async function fetchTiposCatalogo(): Promise<string[]> {
+  if (!isSupabaseConfigured()) {
+    return sortEs(
+      Array.from(
+        new Set(
+          mockStore
+            .filter((t) => t.activo)
+            .map((t) => (t.tipo_catalogo ?? '').trim())
+            .filter(Boolean)
+        )
+      )
+    );
+  }
+
+  const supabase = getSupabaseClient();
+  const catalogos = new Set<string>();
+  const pageSize = 1000;
+  let from = 0;
+  for (;;) {
+    const { data: page, error } = await supabase
+      .from('temparios_mantenimiento')
+      .select('tipo_catalogo')
+      .eq('activo', true)
+      .range(from, from + pageSize - 1);
+    if (error) break;
+    if (!page?.length) break;
+    page.forEach((r) => {
+      const value = String(r.tipo_catalogo ?? '').trim();
+      if (value) catalogos.add(value);
+    });
+    if (page.length < pageSize) break;
+    from += pageSize;
+  }
+  return sortEs(Array.from(catalogos));
+}
+
+/**
+ * Inserta un tempario nuevo.
+ * - `id` lo genera Postgres (UUID); no se envía desde el cliente.
+ * - `legacy_id` queda NULL para no interferir con los IDs del Excel/import.
+ */
+export async function createTempario(
+  input: TemparioCreateInput,
+  createdBy = 'admin'
+): Promise<TemparioMantenimiento> {
+  const marca = input.marca.trim();
+  const modelo = input.modelo.trim();
+  const item = input.item.trim();
+  if (!marca || !modelo || !item) {
+    throw new Error('Marca, modelo e ítem son obligatorios');
+  }
+
+  const tipoItem = resolveModelo2(input.tipo_item);
+  const frecuencia =
+    (input.frecuencia_horas ?? 250) as MaintenanceFrequencyHours;
+  const now = new Date().toISOString();
+  const tipoCatalogo =
+    (input.tipo_catalogo ?? '').trim() || modelo2ToTipoCatalogo(tipoItem);
+  const frecuenciaGrupo: 'intervalo' | 'primeras' = esPaquetePrimeras(
+    null,
+    frecuencia
+  )
+    ? 'primeras'
+    : 'intervalo';
+
+  const payload = {
+    marca,
+    linea: (input.linea ?? '').trim() || '',
+    modelo,
+    tipo_item: tipoItem,
+    tipo_catalogo: tipoCatalogo,
+    item,
+    unidad_medida: (input.unidad_medida ?? '').trim() || 'Unidad',
+    cantidad: Number(input.cantidad) > 0 ? Number(input.cantidad) : 1,
+    frecuencia_horas: frecuencia,
+    frecuencia_grupo: frecuenciaGrupo,
+    aceite_homologado: (input.aceite_homologado ?? '').trim() || null,
+    referencia_genuina: (input.referencia_genuina ?? '').trim() || null,
+    ref_sap_dispel: (input.ref_sap_dispel ?? '').trim() || null,
+    ref_sap_original: (input.ref_sap_original ?? '').trim() || null,
+    referencia_stal: (input.referencia_stal ?? '').trim() || null,
+    referencia_fleetguard: (input.referencia_fleetguard ?? '').trim() || null,
+    referencia_donaldson: (input.referencia_donaldson ?? '').trim() || null,
+    tiempo_horas: Number(input.tiempo_horas) || 0,
+    procedimiento: (input.procedimiento ?? '').trim() || null,
+    avisos_claves: (input.avisos_claves ?? '').trim() || null,
+    precio_unitario: Number(input.precio_unitario) || 0,
+    tarifa_mano_obra_h: 110000,
+    activo: true,
+    created_by: createdBy,
+    updated_by: createdBy,
+    created_at: now,
+    updated_at: now,
+  };
+
+  if (!isSupabaseConfigured()) {
+    const created: TemparioMantenimiento = {
+      id: `mock-${Date.now()}`,
+      legacy_id: null,
+      ...payload,
+    };
+    mockStore = [created, ...mockStore];
+    return created;
+  }
+
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from('temparios_mantenimiento')
+    .insert(payload)
+    .select('*')
+    .single();
+
+  if (error) throw new Error(error.message);
+  return mapTemparioRow(data);
 }
 
 export async function updateTempario(
