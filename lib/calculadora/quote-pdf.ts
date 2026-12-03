@@ -25,6 +25,10 @@ export interface QuotePdfProjectMeta {
   horaFinal: number;
   cantidadMaquinas: number;
   primerasIncluidas?: number[];
+  /** Ej. "Cálculo 1 · CASE 575SV" cuando hay varios escenarios. */
+  scenarioLabel?: string;
+  scenarioIndex?: number;
+  scenarioTotal?: number;
 }
 
 export interface QuotePdfInput {
@@ -202,13 +206,22 @@ function addHeader(
   doc.setFontSize(7.5);
   doc.setTextColor(71, 85, 105);
   const rightX = PAGE_MARGIN + CONTENT_WIDTH;
+  const projectTitle = projectMeta?.scenarioLabel
+    ? `Proyector Mttos · ${truncate(projectMeta.scenarioLabel, 42)}`
+    : 'Proyector Mantenimientos Preventivos';
   doc.text(
-    isProject ? 'Proyector Mantenimientos Preventivos' : 'Cotización Mantenimiento Preventivo',
+    isProject ? projectTitle : 'Cotización Mantenimiento Preventivo',
     rightX,
     PAGE_MARGIN + 3,
     { align: 'right' }
   );
-  doc.text(formatDateEs(new Date()), rightX, PAGE_MARGIN + 8, { align: 'right' });
+  const pageHint =
+    projectMeta?.scenarioTotal && projectMeta.scenarioTotal > 1
+      ? ` · ${projectMeta.scenarioIndex ?? 1}/${projectMeta.scenarioTotal}`
+      : '';
+  doc.text(`${formatDateEs(new Date())}${pageHint}`, rightX, PAGE_MARGIN + 8, {
+    align: 'right',
+  });
 
   autoTable(doc, {
     startY: PAGE_MARGIN + 12,
@@ -553,4 +566,73 @@ export async function downloadProjectMttosQuotePdf(input: QuotePdfInput): Promis
     throw new Error('Faltan datos de rango para el PDF de proyecto');
   }
   await downloadPreventiveQuotePdf(input);
+}
+
+function resolveFittedFontSize(
+  input: QuotePdfInput,
+  logoDataUrl: string | null
+): number {
+  let fontSize = 6.5;
+  while (fontSize >= 3.8) {
+    const probe = new jsPDF({
+      orientation: 'landscape',
+      unit: 'mm',
+      format: 'a4',
+    }) as JsPdfWithAutoTable;
+    renderQuotePdf(probe, input, logoDataUrl, fontSize);
+    if (probe.getNumberOfPages() === 1) return fontSize;
+    fontSize -= 0.4;
+  }
+  return 3.8;
+}
+
+/**
+ * PDF multipágina: un cálculo por página (hasta 6 escenarios).
+ * Cada página mantiene el layout compacto de cotización landscape.
+ */
+export async function downloadProjectMttosMultiQuotePdf(
+  inputs: QuotePdfInput[]
+): Promise<void> {
+  if (inputs.length === 0) {
+    throw new Error('No hay cálculos para exportar al PDF');
+  }
+  for (const input of inputs) {
+    if (!input.projectMeta) {
+      throw new Error('Faltan datos de rango para el PDF de proyecto');
+    }
+  }
+
+  const logoDataUrl = await fetchPartequiposLogoDataUrl();
+  const total = inputs.length;
+  const doc = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: 'a4',
+  }) as JsPdfWithAutoTable;
+
+  for (let i = 0; i < total; i += 1) {
+    if (i > 0) {
+      doc.addPage('a4', 'landscape');
+    }
+
+    const input: QuotePdfInput = {
+      ...inputs[i],
+      projectMeta: {
+        ...inputs[i].projectMeta!,
+        scenarioIndex: i + 1,
+        scenarioTotal: total,
+      },
+    };
+
+    const fontSize = resolveFittedFontSize(input, logoDataUrl);
+    renderQuotePdf(doc, input, logoDataUrl, fontSize);
+  }
+
+  const stamp = new Date().toISOString().slice(0, 10);
+  const first = inputs[0].quote;
+  const fileName =
+    total === 1
+      ? `proyecto-mttos-${sanitizeFilePart(first.brand)}-${sanitizeFilePart(first.model)}-${stamp}.pdf`
+      : `proyecto-mttos-${total}-calculos-${stamp}.pdf`;
+  doc.save(fileName);
 }
