@@ -586,9 +586,206 @@ function resolveFittedFontSize(
   return 3.8;
 }
 
+function buildProjectSummaryRows(inputs: QuotePdfInput[]): {
+  body: Array<Array<string | { content: string; colSpan?: number; styles?: Record<string, unknown> }>>;
+  sumLabor: number;
+  sumTravel: number;
+  sumSubtotal: number;
+  sumMachines: number;
+} {
+  let sumLabor = 0;
+  let sumTravel = 0;
+  let sumSubtotal = 0;
+  let sumMachines = 0;
+
+  const body = inputs.map((input, index) => {
+    const meta = input.projectMeta!;
+    const labor = input.quote.costs.labor;
+    const travel = input.quote.costs.travel;
+    const subtotal = input.quote.costs.subtotal;
+    const qty = meta.cantidadMaquinas ?? 1;
+    sumLabor += labor;
+    sumTravel += travel;
+    sumSubtotal += subtotal;
+    sumMachines += qty;
+
+    return [
+      String(index + 1),
+      truncate(
+        meta.scenarioLabel ?? `Cálculo ${index + 1} · ${input.quote.brand} ${input.quote.model}`,
+        36
+      ),
+      truncate(input.quote.brand, 16),
+      truncate(input.quote.model, 18),
+      String(qty),
+      formatCOP(labor),
+      formatCOP(travel),
+      formatCOP(subtotal),
+    ];
+  });
+
+  return { body, sumLabor, sumTravel, sumSubtotal, sumMachines };
+}
+
 /**
- * PDF multipágina: un cálculo por página (hasta 6 escenarios).
- * Cada página mantiene el layout compacto de cotización landscape.
+ * Primera hoja: resumen de todos los cálculos (marca, modelo, cantidad y totales MO/viaje).
+ */
+function renderProjectMttosSummaryPage(
+  doc: JsPdfWithAutoTable,
+  inputs: QuotePdfInput[],
+  logoDataUrl: string | null
+): void {
+  if (logoDataUrl) {
+    doc.addImage(logoDataUrl, 'PNG', PAGE_MARGIN, PAGE_MARGIN - 1, 38, 12);
+  } else {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(BRAND_RGB.r, BRAND_RGB.g, BRAND_RGB.b);
+    doc.text('PARTEQUIPOS MAQUINARIA', PAGE_MARGIN, PAGE_MARGIN + 6);
+  }
+
+  const rightX = PAGE_MARGIN + CONTENT_WIDTH;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(71, 85, 105);
+  doc.text('Proyector Mttos · Resumen de cálculos', rightX, PAGE_MARGIN + 3, {
+    align: 'right',
+  });
+  doc.text(
+    `${formatDateEs(new Date())} · ${inputs.length} cálculo(s) · Hoja 1`,
+    rightX,
+    PAGE_MARGIN + 8,
+    { align: 'right' }
+  );
+
+  drawMiniTitle(
+    doc,
+    'Resumen por catálogo / cálculo seleccionado',
+    PAGE_MARGIN,
+    PAGE_MARGIN + 14,
+    CONTENT_WIDTH
+  );
+
+  const { body, sumLabor, sumTravel, sumSubtotal, sumMachines } =
+    buildProjectSummaryRows(inputs);
+
+  autoTable(doc, {
+    startY: PAGE_MARGIN + 18,
+    head: [
+      [
+        '#',
+        'Cálculo / catálogo',
+        'Marca',
+        'Modelo',
+        'Cant.',
+        'Total mano de obra',
+        'Total desplazamiento',
+        'Total (MO + desp.)',
+      ],
+    ],
+    body: [
+      ...body,
+      [
+        {
+          content: 'TOTAL GENERAL',
+          colSpan: 4,
+          styles: { fontStyle: 'bold', fillColor: [255, 247, 237] },
+        },
+        {
+          content: String(sumMachines),
+          styles: { fontStyle: 'bold', fillColor: [255, 247, 237], halign: 'right' },
+        },
+        {
+          content: formatCOP(sumLabor),
+          styles: { fontStyle: 'bold', fillColor: [255, 247, 237], halign: 'right' },
+        },
+        {
+          content: formatCOP(sumTravel),
+          styles: { fontStyle: 'bold', fillColor: [255, 247, 237], halign: 'right' },
+        },
+        {
+          content: formatCOP(sumSubtotal),
+          styles: { fontStyle: 'bold', fillColor: [255, 247, 237], halign: 'right' },
+        },
+      ],
+    ],
+    styles: {
+      fontSize: 7.2,
+      cellPadding: 1.4,
+      textColor: [30, 41, 59],
+      valign: 'middle',
+    },
+    headStyles: {
+      fillColor: [BRAND_RGB.r, BRAND_RGB.g, BRAND_RGB.b],
+      textColor: 255,
+      fontStyle: 'bold',
+      fontSize: 7,
+    },
+    columnStyles: {
+      0: { cellWidth: 10, halign: 'center' },
+      1: { cellWidth: 52 },
+      2: { cellWidth: 28 },
+      3: { cellWidth: 32 },
+      4: { cellWidth: 16, halign: 'right' },
+      5: { cellWidth: 42, halign: 'right' },
+      6: { cellWidth: 42, halign: 'right' },
+      7: { cellWidth: 49, halign: 'right' },
+    },
+    margin: { left: PAGE_MARGIN, right: PAGE_MARGIN },
+    tableWidth: CONTENT_WIDTH,
+    pageBreak: 'avoid',
+  });
+
+  const afterTableY = tableFinalY(doc, PAGE_MARGIN + 50);
+  const boxTop = afterTableY + 6;
+  const rowH = 7;
+  const summaryRows = [
+    { label: 'Sumatoria total mano de obra', value: formatCOP(sumLabor), bold: false },
+    { label: 'Sumatoria total desplazamiento', value: formatCOP(sumTravel), bold: false },
+    {
+      label: 'Sumatoria total (MO + desplazamiento)',
+      value: formatCOP(sumSubtotal),
+      bold: true,
+    },
+  ];
+
+  doc.setDrawColor(BRAND_RGB.r, BRAND_RGB.g, BRAND_RGB.b);
+  doc.setFillColor(255, 247, 237);
+  doc.roundedRect(PAGE_MARGIN, boxTop, CONTENT_WIDTH, summaryRows.length * rowH + 4, 1.5, 1.5, 'FD');
+
+  summaryRows.forEach((row, index) => {
+    const rowY = boxTop + 5 + index * rowH;
+    doc.setFont('helvetica', row.bold ? 'bold' : 'normal');
+    doc.setFontSize(row.bold ? 10 : 8.5);
+    doc.setTextColor(
+      row.bold ? BRAND_RGB.r : 51,
+      row.bold ? BRAND_RGB.g : 65,
+      row.bold ? BRAND_RGB.b : 85
+    );
+    doc.text(row.label, PAGE_MARGIN + 4, rowY);
+    doc.text(row.value, rightX - 4, rowY, { align: 'right' });
+  });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(6.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(
+    'Las hojas siguientes detallan actividades, fluidos y repuestos de cada cálculo. Fluidos/repuestos: listado sin precio SAP.',
+    PAGE_MARGIN,
+    FOOTER_Y - 4
+  );
+  doc.setFontSize(6);
+  doc.setTextColor(148, 163, 184);
+  doc.text(
+    'PARTEQUIPOS MAQUINARIA · Proyector Mttos · Hoja resumen',
+    PAGE_MARGIN,
+    FOOTER_Y
+  );
+}
+
+/**
+ * PDF multipágina: hoja 1 = resumen de todos los cálculos; luego un cálculo por página.
+ * Cada página de detalle mantiene el layout compacto landscape.
  */
 export async function downloadProjectMttosMultiQuotePdf(
   inputs: QuotePdfInput[]
@@ -610,10 +807,10 @@ export async function downloadProjectMttosMultiQuotePdf(
     format: 'a4',
   }) as JsPdfWithAutoTable;
 
+  renderProjectMttosSummaryPage(doc, inputs, logoDataUrl);
+
   for (let i = 0; i < total; i += 1) {
-    if (i > 0) {
-      doc.addPage('a4', 'landscape');
-    }
+    doc.addPage('a4', 'landscape');
 
     const input: QuotePdfInput = {
       ...inputs[i],
