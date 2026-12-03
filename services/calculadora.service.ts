@@ -370,7 +370,14 @@ export async function fetchTempariosAdmin(
   const pageSize = Math.min(1000, Math.max(10, query.pageSize ?? 20));
 
   if (!isSupabaseConfigured()) {
-    const filtered = filterMockAdmin(query);
+    const filtered = [...filterMockAdmin(query)].sort((a, b) => {
+      const aCreated = a.created_at ? Date.parse(a.created_at) : 0;
+      const bCreated = b.created_at ? Date.parse(b.created_at) : 0;
+      if (bCreated !== aCreated) return bCreated - aCreated;
+      const aUpdated = a.updated_at ? Date.parse(a.updated_at) : 0;
+      const bUpdated = b.updated_at ? Date.parse(b.updated_at) : 0;
+      return bUpdated - aUpdated;
+    });
     const start = (page - 1) * pageSize;
     return {
       rows: filtered.slice(start, start + pageSize),
@@ -379,10 +386,13 @@ export async function fetchTempariosAdmin(
   }
 
   const supabase = getSupabaseClient();
+  // Más recientes primero: altas manuales quedan arriba para seguir editando.
   let q = supabase
     .from('temparios_mantenimiento')
     .select('*', { count: 'exact' })
-    .order('updated_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .order('updated_at', { ascending: false })
+    .order('id', { ascending: false });
 
   if (!query.includeInactive) {
     q = q.eq('activo', true);

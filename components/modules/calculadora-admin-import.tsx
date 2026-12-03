@@ -149,6 +149,15 @@ type CreateForm = {
   cantidad: string;
   frecuencia_horas: string;
   tiempo_horas: string;
+  aceite_homologado: string;
+  referencia_genuina: string;
+  ref_sap_dispel: string;
+  ref_sap_original: string;
+  referencia_stal: string;
+  referencia_fleetguard: string;
+  referencia_donaldson: string;
+  precio_unitario: string;
+  procedimiento: string;
   avisos_claves: string;
 };
 
@@ -168,6 +177,15 @@ function emptyCreateForm(defaults?: {
     cantidad: '1',
     frecuencia_horas: '250',
     tiempo_horas: '0',
+    aceite_homologado: '',
+    referencia_genuina: '',
+    ref_sap_dispel: '',
+    ref_sap_original: '',
+    referencia_stal: '',
+    referencia_fleetguard: '',
+    referencia_donaldson: '',
+    precio_unitario: '0',
+    procedimiento: '',
     avisos_claves: '',
   };
 }
@@ -346,6 +364,7 @@ export function CalculadoraAdminImport() {
   const [form, setForm] = useState<EditForm | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState<CreateForm>(() => emptyCreateForm());
+  const [pinnedCreated, setPinnedCreated] = useState<TemparioMantenimiento | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkForm, setBulkForm] = useState<BulkForm>(emptyBulkForm);
@@ -391,9 +410,15 @@ export function CalculadoraAdminImport() {
 
   const { data, isLoading, isFetching, refetch } = useTempariosAdmin(adminQuery);
   const rows: TemparioMantenimiento[] = data?.rows ?? [];
+  const displayRows = useMemo(() => {
+    if (!pinnedCreated || page !== 1) return rows;
+    const rest = rows.filter((row) => row.id !== pinnedCreated.id);
+    const fromQuery = rows.find((row) => row.id === pinnedCreated.id);
+    return [fromQuery ?? pinnedCreated, ...rest];
+  }, [rows, pinnedCreated, page]);
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const pageIds = rows.map((row) => row.id);
+  const pageIds = displayRows.map((row) => row.id);
   const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
 
   const clearSelection = () => setSelectedIds([]);
@@ -483,20 +508,32 @@ export function CalculadoraAdminImport() {
           cantidad: Number(createForm.cantidad) || 1,
           frecuencia_horas: freq,
           tiempo_horas: Number(createForm.tiempo_horas) || 0,
+          aceite_homologado: createForm.aceite_homologado.trim() || null,
+          referencia_genuina: createForm.referencia_genuina.trim() || null,
+          ref_sap_dispel: createForm.ref_sap_dispel.trim() || null,
+          ref_sap_original: createForm.ref_sap_original.trim() || null,
+          referencia_stal: createForm.referencia_stal.trim() || null,
+          referencia_fleetguard: createForm.referencia_fleetguard.trim() || null,
+          referencia_donaldson: createForm.referencia_donaldson.trim() || null,
+          precio_unitario: Number(createForm.precio_unitario) || 0,
+          procedimiento: createForm.procedimiento.trim() || null,
           avisos_claves: createForm.avisos_claves.trim() || null,
         },
       });
       toast.success('Registro agregado', {
-        description: `ID BD: ${created.legacy_id ?? created.id.slice(0, 8)} · ${created.marca} ${created.modelo}`,
+        description: `Quedó arriba en la tabla · ID BD: ${created.legacy_id ?? created.id.slice(0, 8)}`,
       });
-      setMarca(created.marca);
-      setModelo(created.modelo);
-      setTipo(created.tipo_item);
+      // Sin filtros estrechos + página 1 + ancla: el alta queda visible arriba para seguir editando.
+      setMarca('all');
+      setModelo('all');
+      setTipo('all');
       setSearch('');
       setSearchInput('');
       setPage(1);
       clearSelection();
+      setPinnedCreated(created);
       closeCreate();
+      openEdit(created);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'No se pudo crear el registro');
     }
@@ -747,6 +784,7 @@ export function CalculadoraAdminImport() {
                             setSearch(searchInput.trim());
                             setPage(1);
                             clearSelection();
+                            setPinnedCreated(null);
                           }
                         }}
                         placeholder="Ítem, modelo o ref…"
@@ -763,6 +801,7 @@ export function CalculadoraAdminImport() {
                       setSearch(searchInput.trim());
                       setPage(1);
                       clearSelection();
+                      setPinnedCreated(null);
                     }}
                   >
                     Buscar
@@ -775,6 +814,7 @@ export function CalculadoraAdminImport() {
                       setModelo('all');
                       setPage(1);
                       clearSelection();
+                      setPinnedCreated(null);
                     }}
                     allLabel="Todas"
                     options={marcas}
@@ -786,6 +826,7 @@ export function CalculadoraAdminImport() {
                       setModelo(v);
                       setPage(1);
                       clearSelection();
+                      setPinnedCreated(null);
                     }}
                     allLabel="Todos"
                     options={modelos}
@@ -797,6 +838,7 @@ export function CalculadoraAdminImport() {
                       setTipo(v);
                       setPage(1);
                       clearSelection();
+                      setPinnedCreated(null);
                     }}
                     allLabel="Todos los tipos"
                     options={tipos}
@@ -863,7 +905,7 @@ export function CalculadoraAdminImport() {
                           checked={allPageSelected}
                           onCheckedChange={(value) => togglePage(value === true)}
                           aria-label="Seleccionar página"
-                          disabled={rows.length === 0}
+                          disabled={displayRows.length === 0}
                         />
                       </TableHead>
                       <TableHead className="text-xs">ID</TableHead>
@@ -890,7 +932,7 @@ export function CalculadoraAdminImport() {
                           </TableCell>
                         </TableRow>
                       ))
-                    ) : rows.length === 0 ? (
+                    ) : displayRows.length === 0 ? (
                       <TableRow>
                         <TableCell
                           colSpan={14}
@@ -901,8 +943,16 @@ export function CalculadoraAdminImport() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      rows.map((row) => (
-                        <TableRow key={row.id} data-state={selectedIds.includes(row.id) ? 'selected' : undefined}>
+                      displayRows.map((row) => (
+                        <TableRow
+                          key={row.id}
+                          className={
+                            pinnedCreated?.id === row.id
+                              ? 'bg-[#cf1b22]/5'
+                              : undefined
+                          }
+                          data-state={selectedIds.includes(row.id) ? 'selected' : undefined}
+                        >
                           <TableCell className="pl-4">
                             <Checkbox
                               checked={selectedIds.includes(row.id)}
@@ -991,7 +1041,10 @@ export function CalculadoraAdminImport() {
                     size="sm"
                     className="h-7 px-2"
                     disabled={page <= 1}
-                    onClick={() => setPage((p) => p - 1)}
+                    onClick={() => {
+                      setPinnedCreated(null);
+                      setPage((p) => p - 1);
+                    }}
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
                   </Button>
@@ -1001,7 +1054,10 @@ export function CalculadoraAdminImport() {
                     size="sm"
                     className="h-7 px-2"
                     disabled={page >= totalPages}
-                    onClick={() => setPage((p) => p + 1)}
+                    onClick={() => {
+                      setPinnedCreated(null);
+                      setPage((p) => p + 1);
+                    }}
                   >
                     <ChevronRight className="h-3.5 w-3.5" />
                   </Button>
@@ -1018,7 +1074,8 @@ export function CalculadoraAdminImport() {
             <DialogTitle>Agregar registro de tempario</DialogTitle>
             <DialogDescription>
               El ID lo genera la base de datos (UUID). Marca y modelo deben existir ya en
-              temparios. Catálogo se sugiere según el tipo ítem (Modelo2).
+              temparios. Catálogo se sugiere según el tipo ítem (Modelo2). Incluye las mismas
+              referencias, precio y procedimiento del formulario de edición.
             </DialogDescription>
           </DialogHeader>
 
@@ -1170,6 +1227,64 @@ export function CalculadoraAdminImport() {
                 step="0.1"
                 value={createForm.tiempo_horas}
                 onChange={(e) => setCreateField('tiempo_horas', e.target.value)}
+              />
+            </Field>
+            <Field label="Aceite homologado">
+              <Input
+                value={createForm.aceite_homologado}
+                onChange={(e) => setCreateField('aceite_homologado', e.target.value)}
+              />
+            </Field>
+            <Field label="Referencia genuina">
+              <Input
+                value={createForm.referencia_genuina}
+                onChange={(e) => setCreateField('referencia_genuina', e.target.value)}
+                placeholder="Ej. 40C2707 / 40C4787"
+              />
+            </Field>
+            <Field label="REF SAP DISPEL">
+              <Input
+                value={createForm.ref_sap_dispel}
+                onChange={(e) => setCreateField('ref_sap_dispel', e.target.value)}
+              />
+            </Field>
+            <Field label="REF SAP ORIGINAL">
+              <Input
+                value={createForm.ref_sap_original}
+                onChange={(e) => setCreateField('ref_sap_original', e.target.value)}
+              />
+            </Field>
+            <Field label="Referencia Stal">
+              <Input
+                value={createForm.referencia_stal}
+                onChange={(e) => setCreateField('referencia_stal', e.target.value)}
+              />
+            </Field>
+            <Field label="Referencia Fleetguard">
+              <Input
+                value={createForm.referencia_fleetguard}
+                onChange={(e) => setCreateField('referencia_fleetguard', e.target.value)}
+              />
+            </Field>
+            <Field label="Referencia Donaldson">
+              <Input
+                value={createForm.referencia_donaldson}
+                onChange={(e) => setCreateField('referencia_donaldson', e.target.value)}
+              />
+            </Field>
+            <Field label="Precio unitario">
+              <Input
+                type="number"
+                min={0}
+                value={createForm.precio_unitario}
+                onChange={(e) => setCreateField('precio_unitario', e.target.value)}
+              />
+            </Field>
+            <Field label="Procedimiento" className="sm:col-span-2">
+              <Textarea
+                rows={2}
+                value={createForm.procedimiento}
+                onChange={(e) => setCreateField('procedimiento', e.target.value)}
               />
             </Field>
             <Field label="Observaciones" className="sm:col-span-2">
