@@ -5,7 +5,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import { downloadOportunidadesProgramadasPdf } from "@/lib/proyectados/oportunidades-pdf";
 import { downloadOportunidadesProgramadasExcel } from "@/lib/proyectados/oportunidades-excel";
-import { ProyectadosImportPanel } from "@/components/modules/proyectados-import-panel";
 import {
   Wrench,
   Calendar,
@@ -15,16 +14,9 @@ import {
   ChevronRight,
   ChevronDown,
   Search,
-  Upload,
   Download,
   FileSpreadsheet,
-  CheckCheck,
-  Clock,
-  Cpu,
-  Bell,
   FileText,
-  RefreshCw,
-  Zap,
   MapPin,
   Filter,
   X,
@@ -44,7 +36,6 @@ import {
   CartesianGrid,
 } from "recharts";
 
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -73,12 +64,7 @@ import {
 } from "@/components/ui/table";
 import { KPICard } from "@/components/ui/kpi-card";
 import { AppShell } from "@/components/layout/app-shell";
-import { useUserStore } from "@/store";
-import {
-  useTelemetriaEquipos,
-  useProyectadosImportHistory,
-} from "@/hooks/use-projected-maintenance";
-import type { ProyectadosImportLog } from "@/services/projected-maintenance.service";
+import { useTelemetriaEquipos } from "@/hooks/use-projected-maintenance";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   ReportFiltersBar,
@@ -139,33 +125,6 @@ interface MaintenanceEvent {
 }
 
 type MaintenanceRow = TelemetriaOpportunityRow;
-
-interface ImportRecord {
-  id: string;
-  date: string;
-  fileName: string;
-  records: number;
-  status: "Success" | "Failed" | "Processing";
-  user: string;
-}
-
-interface AutomationStep {
-  number: number;
-  icon: React.ElementType;
-  title: string;
-  description: string;
-  status: "Planned" | "In Development";
-}
-
-// Roadmap de producto (no es data de prueba de negocio)
-const AUTOMATION_STEPS: AutomationStep[] = [
-  { number: 1, icon: Cpu,        title: "Integración SAP",       description: "Extrae diariamente a las 6 AM los datos de equipos directamente del módulo SAP PM. Sincroniza horómetros, órdenes de trabajo y maestros de equipos automáticamente.", status: "Planned"         },
-  { number: 2, icon: RefreshCw,  title: "Análisis de Horómetro",   description: "Compara las lecturas actuales del horómetro con los umbrales de mantenimiento definidos por modelo. Marca los equipos que se acercan a los intervalos de servicio con ventanas de tolerancia configurables.", status: "Planned"         },
-  { number: 3, icon: Calendar,   title: "Programación Automática",  description: "Crea órdenes de trabajo en borrador con 30 días de anticipación según las horas de operación proyectadas y los planes de mantenimiento. Asigna automáticamente a los asesores de servicio disponibles.", status: "In Development"  },
-  { number: 4, icon: Bell,       title: "Motor de Notificaciones",   description: "Envía alertas automáticas por correo y SMS a los asesores de servicio y clientes finales cuando el mantenimiento está próximo. Recordatorios configurables a 30, 15 y 7 días.", status: "Planned"         },
-  { number: 5, icon: FileText,   title: "Generación de PDF",        description: "Genera automáticamente cotizaciones de mantenimiento personalizadas con precios de repuestos actuales, estimaciones de mano de obra e historial de servicio. Se adjuntan a las órdenes de trabajo y se envían por correo.", status: "Planned"         },
-  { number: 6, icon: Zap,        title: "Actualización del Panel",      description: "Recálculo de KPIs en tiempo real y actualización del panel después de cada ciclo de flujo de trabajo. Seguimiento de tasas de cumplimiento, tendencias de vencimiento y métricas de desempeño de asesores.", status: "In Development"  },
-];
 
 // â”€â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
@@ -1280,8 +1239,6 @@ function DistribucionEquiposSection({
 
 /** --- TAB 1: Dashboard --- */
 function DashboardTab() {
-  const role = useUserStore((s) => s.role);
-  const isViewer = role === "Viewer";
   const [reportFilters, setReportFilters] = usePersistedReportFilters(
     PROJECTED_MAINTENANCE_FILTERS_KEY
   );
@@ -1335,15 +1292,8 @@ function DashboardTab() {
     <div className="space-y-6">
       {equipos.length === 0 && !isLoading && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          No hay registros en telemetría.
-          {isViewer ? (
-            <> Consulte con un administrador o coordinador para la carga de la plantilla mensual.</>
-          ) : (
-            <>
-              {" "}
-              Use la pestaña <strong>Importar</strong> para cargar la plantilla mensual.
-            </>
-          )}
+          No hay registros en telemetría. Consulte con un administrador o coordinador para la
+          carga de la plantilla mensual desde Administración.
         </div>
       )}
       <ReportFiltersBar
@@ -1374,310 +1324,52 @@ function DashboardTab() {
   );
 }
 
-/** --- TAB 2: Import --- */
-function ImportTab() {
-  const { data: importHistory = [], isLoading } = useProyectadosImportHistory();
-
-  const importStatusConfig: Record<
-    ImportRecord["status"],
-    { label: string; className: string }
-  > = {
-    Success:    { label: "Exitoso",    className: "bg-emerald-100 text-emerald-700 border-emerald-200" },
-    Failed:     { label: "Fallido",     className: "bg-red-100 text-red-700 border-red-200"             },
-    Processing: { label: "Procesando", className: "bg-amber-100 text-amber-700 border-amber-200"       },
-  };
-
+export default function ProjectedMaintenancePage() {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35 }}
-      className="space-y-6 max-w-3xl"
+    <AppShell
+      breadcrumbs={[
+        { label: "Inicio", href: "/dashboard" },
+        { label: "Mantenimiento Proyectado" },
+      ]}
     >
-      <ProyectadosImportPanel />
-
-      <Card className="border-border shadow-sm">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base font-semibold">Historial de Importaciones</CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          {isLoading ? (
-            <div className="p-4">
-              <Skeleton className="h-32 w-full" />
-            </div>
-          ) : (
-          <Table>
-            <TableHeader>
-              <TableRow className="bg-muted/40 hover:bg-muted/40">
-                <TableHead className="text-xs font-semibold pl-4">Fecha</TableHead>
-                <TableHead className="text-xs font-semibold">Nombre del Archivo</TableHead>
-                <TableHead className="text-xs font-semibold text-right">Registros</TableHead>
-                <TableHead className="text-xs font-semibold">Estado</TableHead>
-                <TableHead className="text-xs font-semibold pr-4">Usuario</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-                {importHistory.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center py-8 text-sm text-muted-foreground">
-                      Aún no hay importaciones de telemetría registradas.
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  importHistory.map((row: ProyectadosImportLog, i: number) => (
-                <motion.tr
-                  key={row.id}
-                  initial={{ opacity: 0, x: -6 }}
-                  animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: i * 0.04 }}
-                  className="border-b border-border/50 hover:bg-muted/30 transition-colors"
-                >
-                  <TableCell className="text-xs pl-4 py-2.5 text-muted-foreground whitespace-nowrap">
-                    {row.date}
-                  </TableCell>
-                  <TableCell className="text-xs py-2.5 font-medium font-mono">{row.fileName}</TableCell>
-                  <TableCell className="text-xs py-2.5 text-right font-semibold">{row.records}</TableCell>
-                  <TableCell className="py-2.5">
-                    <span
-                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${importStatusConfig[row.status].className}`}
-                    >
-                      {importStatusConfig[row.status].label}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-xs py-2.5 pr-4 text-muted-foreground">{row.user}</TableCell>
-                </motion.tr>
-                  ))
-                )}
-            </TableBody>
-          </Table>
-          )}
-        </CardContent>
-      </Card>
-    </motion.div>
-  );
-}
-
-/** --- TAB 3: Automation --- */
-function AutomationTab() {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35 }}
-      className="space-y-6 max-w-2xl"
-    >
-      {/* Coming Soon Banner */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.97 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.4 }}
-        className="relative overflow-hidden rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50 px-5 py-4"
-      >
-        <div className="flex items-center gap-3">
-          <div className="rounded-full bg-amber-100 p-2">
-            <Clock className="h-5 w-5 text-amber-600" />
-          </div>
+      <div className="space-y-6 pt-6">
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35 }}
+          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+        >
           <div>
-            <p className="font-bold text-amber-800 text-sm">Próximamente</p>
-            <p className="text-xs text-amber-700 mt-0.5">
-              El módulo de automatización se encuentra actualmente en desarrollo. Las
-              funcionalidades se habilitarán progresivamente en las próximas versiones.
+            <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
+              <span className="inline-flex items-center justify-center h-8 w-8 rounded-lg bg-[#cf1b22]/10">
+                <Wrench
+                  className="h-4.5 w-4.5 text-[#cf1b22]"
+                  style={{ height: "18px", width: "18px" }}
+                />
+              </span>
+              Mantenimiento Proyectado
+            </h1>
+            <p className="text-sm text-muted-foreground mt-1">
+              Programación proactiva de mantenimiento y gestión del ciclo de vida de equipos
             </p>
           </div>
-        </div>
-        {/* Decorative shimmer */}
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-amber-200/30" />
-          <div className="absolute -right-4 bottom-0 h-20 w-20 rounded-full bg-orange-200/20" />
-        </div>
-      </motion.div>
-
-      {/* Header */}
-      <div>
-        <h2 className="text-xl font-bold text-foreground">
-          Flujo de Trabajo de Mantenimiento Automatizado
-        </h2>
-        <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
-          Este módulo automatizará el ciclo de mantenimiento de extremo a extremo — desde la
-          ingestión de datos de SAP hasta la programación, notificación al cliente, generación
-          de cotizaciones y actualización del panel en tiempo real. La integración planificada
-          reduce el esfuerzo manual y garantiza que ningún equipo sea pasado por alto.
-        </p>
-      </div>
-
-      {/* Timeline */}
-      <div className="relative">
-        {/* Vertical connector line */}
-        <div className="absolute left-6 top-8 bottom-8 w-px bg-gradient-to-b from-[#cf1b22]/40 via-border to-border" />
-
-        <div className="space-y-0">
-          {AUTOMATION_STEPS.map((step, i) => {
-            const Icon = step.icon;
-            const isDev = step.status === "In Development";
-            return (
-              <motion.div
-                key={step.number}
-                initial={{ opacity: 0, x: -16 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: i * 0.1, duration: 0.4 }}
-                className="relative flex gap-5 pb-0"
-              >
-                {/* Numbered circle */}
-                <div className="relative z-10 flex-shrink-0">
-                  <div
-                    className={`h-12 w-12 rounded-full border-2 flex items-center justify-center shadow-sm
-                      ${isDev
-                        ? "bg-amber-50 border-amber-300"
-                        : "bg-white border-border"
-                      }`}
-                  >
-                    <Icon
-                      className={`h-5 w-5 ${isDev ? "text-amber-600" : "text-[#cf1b22]"}`}
-                    />
-                  </div>
-                  <span
-                    className={`absolute -top-1 -right-1 h-5 w-5 rounded-full text-[10px] font-bold flex items-center justify-center border-2 border-background shadow-sm
-                      ${isDev ? "bg-amber-500 text-white" : "bg-[#cf1b22] text-white"}`}
-                  >
-                    {step.number}
-                  </span>
-                </div>
-
-                {/* Content */}
-                <div
-                  className={`flex-1 rounded-xl border p-4 mb-3 transition-shadow hover:shadow-md
-                    ${isDev ? "border-amber-200 bg-amber-50/40" : "border-border bg-card"}`}
-                >
-                  <div className="flex items-start justify-between gap-2 flex-wrap">
-                    <h3 className="font-semibold text-sm text-foreground">{step.title}</h3>
-                    <span
-                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold flex-shrink-0
-                        ${isDev
-                          ? "bg-amber-100 text-amber-700 border-amber-200"
-                          : "bg-slate-100 text-slate-600 border-slate-200"
-                        }`}
-                    >
-                      {isDev ? "En Desarrollo" : "Planificado"}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
-                    {step.description}
-                  </p>
-                </div>
-              </motion.div>
-            );
-          })}
-        </div>
-      </div>
-    </motion.div>
-  );
-}
-
-// â”€â”€â”€ Page â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-export default function ProjectedMaintenancePage() {
-  const role = useUserStore((s) => s.role);
-  /** Visualizadores: solo Panel. Importar / Automatización para el resto de roles con acceso. */
-  const canSeeImportAutomation = role !== "Viewer";
-
-  return (
-    <AppShell breadcrumbs={[{ label: "Inicio", href: "/dashboard" }, { label: "Mantenimiento Proyectado" }]}>
-    <div className="space-y-6 pt-6">
-      {/* Page header */}
-      <motion.div
-        initial={{ opacity: 0, y: -8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35 }}
-        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
-      >
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
-            <span className="inline-flex items-center justify-center h-8 w-8 rounded-lg bg-[#cf1b22]/10">
-              <Wrench className="h-4.5 w-4.5 text-[#cf1b22]" style={{ height: "18px", width: "18px" }} />
-            </span>
-            Mantenimiento Proyectado
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Programación proactiva de mantenimiento y gestión del ciclo de vida de equipos
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-            <Download className="h-3.5 w-3.5" />
-            Exportar Reporte
-          </Button>
-          <Button size="sm" className="gap-1.5 text-xs bg-[#cf1b22] hover:bg-[#b01820] text-white">
-            <Calendar className="h-3.5 w-3.5" />
-            Programar Mantenimiento
-          </Button>
-        </div>
-      </motion.div>
-
-      {/* Tabs */}
-      <Tabs defaultValue="dashboard" className="space-y-6">
-        <TabsList className="bg-muted/60 border border-border/50 p-1 gap-1">
-          <TabsTrigger
-            value="dashboard"
-            className="data-[state=active]:bg-[#cf1b22] data-[state=active]:text-white data-[state=active]:shadow-sm text-sm px-5"
-          >
-            <BarChartIcon className="h-3.5 w-3.5 mr-1.5" />
-            Panel
-          </TabsTrigger>
-          {canSeeImportAutomation && (
-            <TabsTrigger
-              value="import"
-              className="data-[state=active]:bg-[#cf1b22] data-[state=active]:text-white data-[state=active]:shadow-sm text-sm px-5"
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+              <Download className="h-3.5 w-3.5" />
+              Exportar Reporte
+            </Button>
+            <Button
+              size="sm"
+              className="gap-1.5 text-xs bg-[#cf1b22] hover:bg-[#b01820] text-white"
             >
-              <Upload className="h-3.5 w-3.5 mr-1.5" />
-              Importar
-            </TabsTrigger>
-          )}
-          {canSeeImportAutomation && (
-            <TabsTrigger
-              value="automation"
-              className="data-[state=active]:bg-[#cf1b22] data-[state=active]:text-white data-[state=active]:shadow-sm text-sm px-5"
-            >
-              <Zap className="h-3.5 w-3.5 mr-1.5" />
-              Automatización
-            </TabsTrigger>
-          )}
-        </TabsList>
+              <Calendar className="h-3.5 w-3.5" />
+              Programar Mantenimiento
+            </Button>
+          </div>
+        </motion.div>
 
-        <TabsContent value="dashboard" className="mt-0">
-          <DashboardTab />
-        </TabsContent>
-        {canSeeImportAutomation && (
-          <TabsContent value="import" className="mt-0">
-            <ImportTab />
-          </TabsContent>
-        )}
-        {canSeeImportAutomation && (
-          <TabsContent value="automation" className="mt-0">
-            <AutomationTab />
-          </TabsContent>
-        )}
-      </Tabs>
-    </div>
+        <DashboardTab />
+      </div>
     </AppShell>
-  );
-}
-
-/** Small inline icon to avoid BarChart3 import collision */
-function BarChartIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <line x1="18" y1="20" x2="18" y2="10" />
-      <line x1="12" y1="20" x2="12" y2="4" />
-      <line x1="6"  y1="20" x2="6"  y2="14" />
-    </svg>
   );
 }
