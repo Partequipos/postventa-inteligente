@@ -2,25 +2,13 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   Cog,
   Filter,
   FilterX,
-  Gauge,
-  Layers,
   Search,
-  Tractor,
 } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { AppShell } from '@/components/layout/app-shell';
+import { LccAnalyticsSection } from '@/components/modules/lcc-analytics-section';
 import {
   LccScrollTable,
   LCC_TABLE_PAGE_SIZE,
@@ -73,60 +61,6 @@ function EstadoBadge({ estado }: { estado: LccAlertaComponente['estado'] }) {
     <Badge className="bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-50">
       Próximo
     </Badge>
-  );
-}
-
-function ChartCard({
-  title,
-  subtitle,
-  data,
-}: {
-  title: string;
-  subtitle: string;
-  data: Array<{ name: string; total: number }>;
-}) {
-  const chartData = data.map((item) => ({
-    ...item,
-    label: item.name.length > 28 ? `${item.name.slice(0, 28)}…` : item.name,
-  }));
-
-  return (
-    <Card className="shadow-sm">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-sm">{title}</CardTitle>
-        <p className="text-xs text-muted-foreground">{subtitle}</p>
-      </CardHeader>
-      <CardContent className="h-56">
-        {chartData.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-sm text-muted-foreground">
-            Sin datos para graficar
-          </div>
-        ) : (
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={chartData}
-              layout="vertical"
-              margin={{ left: 8, right: 16, top: 8, bottom: 8 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-              <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
-              <YAxis
-                type="category"
-                dataKey="label"
-                width={140}
-                tick={{ fontSize: 10 }}
-                interval={0}
-              />
-              <Tooltip
-                formatter={(value: number) => [value, 'Componentes']}
-                labelFormatter={(_, payload) => String(payload?.[0]?.payload?.name ?? '')}
-              />
-              <Bar dataKey="total" fill="#cf1b22" radius={[0, 4, 4, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        )}
-      </CardContent>
-    </Card>
   );
 }
 
@@ -286,66 +220,11 @@ export default function LccPage() {
           </Card>
         ) : null}
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {[
-            {
-              label: 'Máquinas activas',
-              value: data?.maquinasActivas ?? 0,
-              icon: Tractor,
-            },
-            {
-              label: 'Componentes en alerta',
-              value: filteredAlertas.length,
-              icon: AlertTriangle,
-            },
-            {
-              label: 'Vencidos',
-              value: vencidos,
-              icon: Gauge,
-            },
-            {
-              label: 'Catálogo LCC',
-              value: catalogo.length,
-              icon: Layers,
-            },
-          ].map((kpi) => {
-            const Icon = kpi.icon;
-            return (
-              <Card key={kpi.label} className="shadow-sm">
-                <CardContent className="p-4 flex items-center gap-3">
-                  <div className="h-9 w-9 rounded-lg bg-[#cf1b22]/10 text-[#cf1b22] flex items-center justify-center">
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                      {kpi.label}
-                    </p>
-                    {isLoading ? (
-                      <Skeleton className="h-6 w-16 mt-1" />
-                    ) : (
-                      <p className="text-lg font-semibold tabular-nums">
-                        {kpi.value.toLocaleString('es-CO')}
-                      </p>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          <ChartCard
-            title="Máquinas con más componentes por verificar"
-            subtitle="Prioridad por cantidad de alertas LCC"
-            data={data?.topMaquinas ?? []}
-          />
-          <ChartCard
-            title="Grupos / tipos de componente más frecuentes"
-            subtitle="Qué familias de piezas concentran el reemplazo"
-            data={data?.topGrupos?.length ? data.topGrupos : data?.topComponentes ?? []}
-          />
-        </div>
+        <LccAnalyticsSection
+          data={data}
+          alertasVista={filteredAlertas}
+          isLoading={isLoading}
+        />
 
         <LccScrollTable
           tableMinWidthClassName="min-w-[1200px]"

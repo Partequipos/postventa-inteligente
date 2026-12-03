@@ -1,6 +1,9 @@
 import type { LccAlertaComponente, LccAlertaEstado, LccComponente, TelemetriaEquipo } from '@/types/database';
 import { normalizeLccKeyPart } from '@/lib/lcc/lcc-import';
-import { modelosLccEquivalentes } from '@/lib/lcc/lcc-model-equivalents';
+import {
+  expandModeloEquivalents,
+  normalizeLccModelo,
+} from '@/lib/lcc/lcc-model-equivalents';
 
 /** Ventana (h) para considerar un componente próximo a verificar/cambiar. */
 export const LCC_NEAR_THRESHOLD_HOURS = 500;
@@ -28,6 +31,47 @@ function tipoCompatible(teleTipo: string | null | undefined, lccTipo: string): b
 }
 
 /**
+ * Índice modelo-normalizado → filas LCC.
+ * Evita el barrido O(máquinas × catálogo) al resolver equivalencias una sola vez.
+ */
+function buildCatalogByModeloIndex(
+  catalogo: LccComponente[]
+): Map<string, LccComponente[]> {
+  const index = new Map<string, LccComponente[]>();
+  for (const item of catalogo) {
+    if (item.activo === false) continue;
+    const keys = Array.from(
+      expandModeloEquivalents(item.modelo, item.modelos_equivalentes)
+    );
+    for (const key of keys) {
+      const list = index.get(key);
+      if (list) list.push(item);
+      else index.set(key, [item]);
+    }
+  }
+  return index;
+}
+
+function candidatesForMachine(
+  index: Map<string, LccComponente[]>,
+  teleModelo: string
+): LccComponente[] {
+  const keys = expandModeloEquivalents(teleModelo);
+  const teleKey = normalizeLccModelo(teleModelo);
+  if (teleKey) keys.add(teleKey);
+
+  const byId = new Map<string, LccComponente>();
+  for (const key of Array.from(keys)) {
+    const list = index.get(key);
+    if (!list) continue;
+    for (const item of list) {
+      byId.set(item.id, item);
+    }
+  }
+  return Array.from(byId.values());
+}
+
+/**
  * Cruza flota activa (última telemetría por serie) con el catálogo LCC.
  * Respeta equivalencias de modelo (familia conocida o lista "A / B / C").
  */
@@ -36,19 +80,15 @@ export function buildLccAlertas(
   catalogo: LccComponente[],
   nearThreshold = LCC_NEAR_THRESHOLD_HOURS
 ): LccAlertaComponente[] {
-  const activos = catalogo.filter((row) => row.activo !== false);
+  const index = buildCatalogByModeloIndex(catalogo);
   const alertas: LccAlertaComponente[] = [];
 
   for (const maquina of maquinas) {
     const horas = Number(maquina.horometro) || 0;
     if (horas <= 0) continue;
 
-    for (const item of activos) {
-      if (
-        !modelosLccEquivalentes(maquina.modelo, item.modelo, item.modelos_equivalentes)
-      ) {
-        continue;
-      }
+    const candidates = candidatesForMachine(index, maquina.modelo);
+    for (const item of candidates) {
       if (!tipoCompatible(maquina.tipo_maquina, item.tipo_maquina)) continue;
 
       const intervalo = Number(item.horometro_horas) || 0;
@@ -71,6 +111,10 @@ export function buildLccAlertas(
         tipo_maquina: maquina.tipo_maquina?.trim() || item.tipo_maquina,
         titulo: maquina.titulo,
         sede: maquina.sede,
+        ciudad: maquina.ciudad ?? null,
+        latitud: maquina.latitud ?? null,
+        longitud: maquina.longitud ?? null,
+        asesor_email: maquina.asesor_email ?? null,
         horometro_maquina: horas,
         componente: item.componente,
         grupo: item.grupo?.trim() || 'Sin grupo',

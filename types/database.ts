@@ -320,6 +320,10 @@ export interface LccAlertaComponente {
   tipo_maquina: string;
   titulo?: string | null;
   sede?: string | null;
+  ciudad?: string | null;
+  latitud?: number | null;
+  longitud?: number | null;
+  asesor_email?: string | null;
   horometro_maquina: number;
   componente: string;
   grupo: string;

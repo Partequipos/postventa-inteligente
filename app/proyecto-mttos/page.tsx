@@ -12,6 +12,7 @@ import {
   Layers,
   AlertCircle,
   Plus,
+  ChevronDown,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -19,12 +20,18 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import { SectionFrame } from '@/components/ui/section-frame';
 import { ProyectorMttosScenarioCard } from '@/components/modules/proyector-mttos-scenario-card';
 import { ProyectorMttosResultPanel } from '@/components/modules/proyector-mttos-result-panel';
 import { useCalculadoraMarcas } from '@/hooks/use-calculadora';
 import { useCalculateProjectMttos } from '@/hooks/use-proyecto-mttos';
 import { downloadProjectMttosMultiQuotePdf } from '@/lib/calculadora/quote-pdf';
+import { cn } from '@/lib/utils';
 import {
   PROYECTOR_MAX_SCENARIOS,
   createEmptyScenario,
@@ -55,6 +62,7 @@ export default function ProyectoMttosPage() {
     createEmptyScenario(0),
   ]);
   const [openIds, setOpenIds] = useState<Set<string>>(() => new Set());
+  const [scenariosPanelOpen, setScenariosPanelOpen] = useState(true);
   const [results, setResults] = useState<ProyectorScenarioResult[]>([]);
   const [activeResultId, setActiveResultId] = useState<string>('');
   const [isCalculating, setIsCalculating] = useState(false);
@@ -100,6 +108,7 @@ export default function ProyectoMttosPage() {
     const next = createEmptyScenario(scenarios.length);
     setScenarios((prev) => [...prev, next]);
     setOpenIds((prev) => new Set(prev).add(next.id));
+    setScenariosPanelOpen(true);
   };
 
   const handleRemoveScenario = (id: string) => {
@@ -121,6 +130,7 @@ export default function ProyectoMttosPage() {
     setOpenIds(new Set([first.id]));
     setResults([]);
     setActiveResultId('');
+    setScenariosPanelOpen(true);
   };
 
   const handleCalculate = async () => {
@@ -147,6 +157,7 @@ export default function ProyectoMttosPage() {
       }
       setResults(computed);
       setActiveResultId(computed[0]?.scenarioId ?? '');
+      setScenariosPanelOpen(false);
       toast.success(
         computed.length === 1
           ? 'Cálculo listo'
@@ -192,21 +203,43 @@ export default function ProyectoMttosPage() {
 
   return (
     <div className="flex flex-col gap-4 -mx-6 -mb-6 min-h-[calc(100vh-8rem)] p-4 md:p-5 pt-6">
-      <div className="sticky top-0 z-30 -mx-1 px-1 pb-1 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-        <SectionFrame variant="filters" chipLabel="Cálculos" className="px-5 py-4 space-y-3 shadow-sm">
-          <div className="flex flex-wrap items-start justify-between gap-3 pr-24">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-[#cf1b22] flex items-center justify-center">
-                <Layers className="w-4 h-4 text-white" />
-              </div>
-              <div>
-                <h2 className="text-sm font-semibold text-foreground">Proyector Mttos</h2>
-                <p className="text-xs text-muted-foreground">
-                  Hasta {PROYECTOR_MAX_SCENARIOS} cálculos (marca/modelo distintos). Paneles
-                  contraídos para trabajar ordenado.
-                </p>
-              </div>
-            </div>
+      <Collapsible open={scenariosPanelOpen} onOpenChange={setScenariosPanelOpen}>
+        <SectionFrame variant="filters" chipLabel="Cálculos" className="px-5 py-4 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <CollapsibleTrigger asChild>
+              <button
+                type="button"
+                className="flex items-center gap-2 text-left rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#cf1b22]/40"
+                aria-expanded={scenariosPanelOpen}
+                aria-label={
+                  scenariosPanelOpen
+                    ? 'Contraer configuración de cálculos'
+                    : 'Expandir configuración de cálculos'
+                }
+              >
+                <div className="w-8 h-8 rounded-lg bg-[#cf1b22] flex items-center justify-center shrink-0">
+                  <Layers className="w-4 h-4 text-white" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="text-sm font-semibold text-foreground">Proyector Mttos</h2>
+                    <ChevronDown
+                      className={cn(
+                        'h-4 w-4 text-muted-foreground transition-transform duration-200',
+                        scenariosPanelOpen && 'rotate-180'
+                      )}
+                      aria-hidden
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {scenariosPanelOpen
+                      ? `Hasta ${PROYECTOR_MAX_SCENARIOS} cálculos (marca/modelo distintos). Contraer para ver el detalle abajo.`
+                      : `${readyCount}/${scenarios.length} listos · pulse para editar o agregar cálculos`}
+                  </p>
+                </div>
+              </button>
+            </CollapsibleTrigger>
+
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
@@ -229,63 +262,93 @@ export default function ProyectoMttosPage() {
               <Badge variant="secondary" className="text-[10px]">
                 {readyCount}/{scenarios.length} listos · máx. {PROYECTOR_MAX_SCENARIOS}
               </Badge>
+              {!scenariosPanelOpen ? (
+                <>
+                  <Button
+                    type="button"
+                    className="h-8 text-xs font-semibold bg-[#cf1b22] hover:bg-[#a51519] text-white"
+                    disabled={isCalculating || readyCount === 0}
+                    onClick={() => void handleCalculate()}
+                  >
+                    <Wrench className="w-3.5 h-3.5 mr-1" />
+                    {isCalculating
+                      ? 'Calculando…'
+                      : readyCount <= 1
+                        ? 'Calcular'
+                        : `Calcular ${readyCount}`}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 px-2.5"
+                    onClick={handleReset}
+                    disabled={isCalculating}
+                    aria-label="Reiniciar"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </Button>
+                </>
+              ) : null}
             </div>
           </div>
 
-          <div className="space-y-2 max-h-[min(42vh,22rem)] overflow-y-auto pr-1">
-            {scenarios.map((scenario, index) => (
-              <ProyectorMttosScenarioCard
-                key={scenario.id}
-                index={index}
-                scenario={scenario}
-                marcas={marcas}
-                open={openIds.size === 0 ? index === 0 : openIds.has(scenario.id)}
-                canRemove={scenarios.length > 1}
-                onOpenChange={(open) => setScenarioOpen(scenario.id, open)}
-                onChange={(next) => updateScenario(scenario.id, next)}
-                onRemove={() => handleRemoveScenario(scenario.id)}
-              />
-            ))}
-          </div>
+          <CollapsibleContent className="space-y-3 pt-3 data-[state=closed]:animate-none">
+            <div className="space-y-2 max-h-[min(42vh,22rem)] overflow-y-auto pr-1">
+              {scenarios.map((scenario, index) => (
+                <ProyectorMttosScenarioCard
+                  key={scenario.id}
+                  index={index}
+                  scenario={scenario}
+                  marcas={marcas}
+                  open={openIds.size === 0 ? index === 0 : openIds.has(scenario.id)}
+                  canRemove={scenarios.length > 1}
+                  onOpenChange={(open) => setScenarioOpen(scenario.id, open)}
+                  onChange={(next) => updateScenario(scenario.id, next)}
+                  onRemove={() => handleRemoveScenario(scenario.id)}
+                />
+              ))}
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-9 text-xs"
-              disabled={scenarios.length >= PROYECTOR_MAX_SCENARIOS || isCalculating}
-              onClick={handleAddScenario}
-            >
-              <Plus className="w-3.5 h-3.5 mr-1.5" />
-              Agregar cálculo
-            </Button>
-            <Button
-              type="button"
-              className="h-9 text-sm font-semibold bg-[#cf1b22] hover:bg-[#a51519] text-white"
-              disabled={isCalculating || readyCount === 0}
-              onClick={() => void handleCalculate()}
-            >
-              <Wrench className="w-4 h-4 mr-1.5" />
-              {isCalculating
-                ? 'Calculando…'
-                : readyCount <= 1
-                  ? 'Calcular'
-                  : `Calcular ${readyCount}`}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-9 px-3"
-              onClick={handleReset}
-              disabled={isCalculating}
-              aria-label="Reiniciar"
-            >
-              <RotateCcw className="w-4 h-4" />
-            </Button>
-          </div>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 text-xs"
+                disabled={scenarios.length >= PROYECTOR_MAX_SCENARIOS || isCalculating}
+                onClick={handleAddScenario}
+              >
+                <Plus className="w-3.5 h-3.5 mr-1.5" />
+                Agregar cálculo
+              </Button>
+              <Button
+                type="button"
+                className="h-9 text-sm font-semibold bg-[#cf1b22] hover:bg-[#a51519] text-white"
+                disabled={isCalculating || readyCount === 0}
+                onClick={() => void handleCalculate()}
+              >
+                <Wrench className="w-4 h-4 mr-1.5" />
+                {isCalculating
+                  ? 'Calculando…'
+                  : readyCount <= 1
+                    ? 'Calcular'
+                    : `Calcular ${readyCount}`}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 px-3"
+                onClick={handleReset}
+                disabled={isCalculating}
+                aria-label="Reiniciar"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </Button>
+            </div>
+          </CollapsibleContent>
         </SectionFrame>
-      </div>
+      </Collapsible>
 
       <div className="flex flex-1 gap-4 min-h-0">
         <main className="flex-1 overflow-y-auto space-y-4 min-w-0">
@@ -343,8 +406,9 @@ export default function ProyectoMttosPage() {
                   <p className="text-sm text-muted-foreground max-w-md">
                     Configure uno o varios cálculos (máx. {PROYECTOR_MAX_SCENARIOS}), cada uno
                     con su marca, modelo y rango. Expanda solo el panel que esté editando y
-                    pulse Calcular. Verá una pantalla de actividades por cada cálculo y el PDF
-                    incluirá todos.
+                    pulse Calcular. Tras calcular, el bloque de configuración se contrae para
+                    ver actividades, consumibles y fluidos; puede expandirlo de nuevo cuando
+                    quiera.
                   </p>
                 </div>
               </SectionFrame>
