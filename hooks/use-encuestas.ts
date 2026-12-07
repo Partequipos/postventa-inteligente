@@ -4,10 +4,12 @@ import {
   fetchEncuestaKpis,
   fetchEncuestaOportunidades,
   fetchEncuestasRealizadas,
+  submitEncuestaNps,
   updateOportunidadEstado,
   type EncuestaOportunidadesQuery,
   type EncuestasRealizadasQuery,
 } from '@/services/encuestas.service';
+import type { NpsSurveySubmitPayload } from '@/lib/encuestas/nps-survey';
 import {
   importEncuestaOportunidadesFromFile,
   importEncuestasRealizadasFromFile,
@@ -77,6 +79,16 @@ export function useImportEncuestaOportunidades() {
       updatedBy: string;
       onProgress?: (p: EncuestaImportProgress) => void;
     }) => importEncuestaOportunidadesFromFile(file, updatedBy, onProgress),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['encuestas'] });
+    },
+  });
+}
+
+export function useSubmitEncuestaNps() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: NpsSurveySubmitPayload) => submitEncuestaNps(payload),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['encuestas'] });
     },

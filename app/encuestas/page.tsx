@@ -7,6 +7,7 @@ import {
   Download,
   FilterX,
   Loader2,
+  PenLine,
   Phone,
   Search,
   Upload,
@@ -42,7 +43,7 @@ import {
   useImportEncuestasRealizadas,
   useUpdateOportunidadEstado,
 } from '@/hooks/use-encuestas';
-import { EncuestasFormsConnectCard } from '@/components/modules/encuestas-forms-connect-card';
+import { EncuestaNpsWizard } from '@/components/modules/encuesta-nps-wizard';
 import {
   downloadEncuestaOportunidadesTemplate,
   downloadEncuestasRealizadasTemplate,
@@ -109,6 +110,7 @@ function EstadoBadge({ estado }: Readonly<{ estado: string }>) {
 export default function EncuestasPage() {
   const { currentUser, role } = useUserStore();
   const canManage = role === 'Administrator' || role === 'Surveyor';
+  const canImportExcel = role === 'Administrator';
   const updatedBy = currentUser?.email ?? currentUser?.name ?? 'encuestador';
 
   const [tab, setTab] = useState<'realizadas' | 'oportunidades'>('oportunidades');
@@ -129,6 +131,8 @@ export default function EncuestasPage() {
   const realFileRef = useRef<HTMLInputElement>(null);
   const [downloadingOppTpl, setDownloadingOppTpl] = useState(false);
   const [downloadingRealTpl, setDownloadingRealTpl] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardOportunidad, setWizardOportunidad] = useState<EncuestaOportunidad | null>(null);
 
   const { data: kpis } = useEncuestaKpis();
   const { data: filterOptions } = useEncuestaFilterOptions();
@@ -267,11 +271,30 @@ export default function EncuestasPage() {
           <div>
             <h1 className="text-lg font-semibold">Encuestas de satisfacción</h1>
             <p className="text-xs text-muted-foreground">
-              Oportunidades mensuales y respuestas diligenciadas (Microsoft Forms)
+              Oportunidades mensuales, diligenciamiento en la app e importación Excel
             </p>
           </div>
         </div>
+        <Button
+          type="button"
+          size="sm"
+          className="h-9 bg-[#cf1b22] hover:bg-[#b0161d] gap-1.5"
+          onClick={() => {
+            setWizardOportunidad(null);
+            setWizardOpen(true);
+          }}
+        >
+          <PenLine className="h-4 w-4" />
+          Diligenciar encuesta
+        </Button>
       </div>
+
+      <EncuestaNpsWizard
+        open={wizardOpen}
+        onOpenChange={setWizardOpen}
+        oportunidad={wizardOportunidad}
+        surveyorEmail={currentUser?.email ?? undefined}
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Card className="shadow-sm">
@@ -328,35 +351,39 @@ export default function EncuestasPage() {
                     className="hidden"
                     onChange={(e) => void handleImportOpp(e.target.files?.[0] ?? null)}
                   />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 text-xs"
-                    disabled={downloadingOppTpl}
-                    onClick={() => void handleDownloadOppTemplate()}
-                  >
-                    {downloadingOppTpl ? (
-                      <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                    ) : (
-                      <Download className="h-3.5 w-3.5 mr-1.5" />
-                    )}
-                    Descargar plantilla
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="h-8 bg-[#7c3aed] hover:bg-[#6d28d9]"
-                    disabled={importOpp.isPending}
-                    onClick={() => oppFileRef.current?.click()}
-                  >
-                    {importOpp.isPending ? (
-                      <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                    ) : (
-                      <Upload className="h-3.5 w-3.5 mr-1.5" />
-                    )}
-                    Cargar Excel mensuales
-                  </Button>
+                  {canImportExcel ? (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 text-xs"
+                        disabled={downloadingOppTpl}
+                        onClick={() => void handleDownloadOppTemplate()}
+                      >
+                        {downloadingOppTpl ? (
+                          <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5 mr-1.5" />
+                        )}
+                        Descargar plantilla
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-8 bg-[#7c3aed] hover:bg-[#6d28d9]"
+                        disabled={importOpp.isPending}
+                        onClick={() => oppFileRef.current?.click()}
+                      >
+                        {importOpp.isPending ? (
+                          <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                        ) : (
+                          <Upload className="h-3.5 w-3.5 mr-1.5" />
+                        )}
+                        Cargar Excel mensuales
+                      </Button>
+                    </>
+                  ) : null}
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -458,13 +485,16 @@ export default function EncuestasPage() {
                       <TableHead className="sticky top-0 z-10 bg-muted text-xs">Email</TableHead>
                       <TableHead className="sticky top-0 z-10 bg-muted text-xs">Estado</TableHead>
                       <TableHead className="sticky top-0 z-10 bg-muted text-xs">Creado</TableHead>
+                      <TableHead className="sticky top-0 z-10 bg-muted text-xs text-right">
+                        Acción
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {oppLoading ? (
                       Array.from({ length: 6 }).map((_, i) => (
                         <TableRow key={`opp-sk-${i}`}>
-                          <TableCell colSpan={11}>
+                          <TableCell colSpan={12}>
                             <Skeleton className="h-6 w-full" />
                           </TableCell>
                         </TableRow>
@@ -472,7 +502,7 @@ export default function EncuestasPage() {
                     ) : (oppData?.rows.length ?? 0) === 0 ? (
                       <TableRow>
                         <TableCell
-                          colSpan={11}
+                          colSpan={12}
                           className="text-center text-sm text-muted-foreground py-10"
                         >
                           Sin oportunidades. Cargue el Excel de servicios cerrados del mes anterior.
@@ -539,6 +569,21 @@ export default function EncuestasPage() {
                           <TableCell className="text-xs tabular-nums whitespace-nowrap">
                             {formatDate(row.creado_origen)}
                           </TableCell>
+                          <TableCell className="text-xs text-right">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 text-[11px] gap-1"
+                              onClick={() => {
+                                setWizardOportunidad(row);
+                                setWizardOpen(true);
+                              }}
+                            >
+                              <PenLine className="h-3 w-3" />
+                              Diligenciar
+                            </Button>
+                          </TableCell>
                         </TableRow>
                       ))
                     )}
@@ -580,50 +625,81 @@ export default function EncuestasPage() {
         </TabsContent>
 
         <TabsContent value="realizadas" className="mt-3 space-y-3">
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-            <Card className="shadow-sm">
-              <CardHeader className="py-3 pb-2">
-                <CardTitle className="text-sm">Opción 1 · Importar Excel (Forms / plantilla)</CardTitle>
-                <p className="text-xs text-muted-foreground pt-1">
-                  Descargue la plantilla o exporte Microsoft Forms a Excel y cárguelo aquí.
+          {canImportExcel ? (
+          <Card className="shadow-sm">
+            <CardHeader className="py-3 pb-2">
+              <CardTitle className="text-sm">Importar encuestas desde Excel</CardTitle>
+              <p className="text-xs text-muted-foreground pt-1">
+                Solo administradores: descargue la plantilla o cargue un export histórico en formato
+                Excel.
+              </p>
+            </CardHeader>
+            <CardContent className="pt-0 pb-4 flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                disabled={downloadingRealTpl}
+                onClick={() => void handleDownloadRealTemplate()}
+              >
+                {downloadingRealTpl ? (
+                  <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                ) : (
+                  <Download className="h-3.5 w-3.5 mr-1.5" />
+                )}
+                Descargar plantilla
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 bg-[#7c3aed] hover:bg-[#6d28d9]"
+                disabled={importReal.isPending}
+                onClick={() => realFileRef.current?.click()}
+              >
+                {importReal.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                ) : (
+                  <Upload className="h-3.5 w-3.5 mr-1.5" />
+                )}
+                Importar Excel
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs gap-1.5"
+                onClick={() => {
+                  setWizardOportunidad(null);
+                  setWizardOpen(true);
+                }}
+              >
+                <PenLine className="h-3.5 w-3.5" />
+                Diligenciar en la app
+              </Button>
+            </CardContent>
+          </Card>
+          ) : (
+            <Card className="shadow-sm border-dashed">
+              <CardContent className="py-4 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">
+                  Registre nuevas respuestas con el asistente en la aplicación.
                 </p>
-              </CardHeader>
-              <CardContent className="pt-0 pb-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 text-xs"
-                    disabled={downloadingRealTpl}
-                    onClick={() => void handleDownloadRealTemplate()}
-                  >
-                    {downloadingRealTpl ? (
-                      <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                    ) : (
-                      <Download className="h-3.5 w-3.5 mr-1.5" />
-                    )}
-                    Descargar plantilla
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="h-8 bg-[#7c3aed] hover:bg-[#6d28d9]"
-                    disabled={importReal.isPending}
-                    onClick={() => realFileRef.current?.click()}
-                  >
-                    {importReal.isPending ? (
-                      <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                    ) : (
-                      <Upload className="h-3.5 w-3.5 mr-1.5" />
-                    )}
-                    Importar Forms (Excel)
-                  </Button>
-                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-8 bg-[#cf1b22] hover:bg-[#b0161d] gap-1.5"
+                  onClick={() => {
+                    setWizardOportunidad(null);
+                    setWizardOpen(true);
+                  }}
+                >
+                  <PenLine className="h-3.5 w-3.5" />
+                  Diligenciar encuesta
+                </Button>
               </CardContent>
             </Card>
-            <EncuestasFormsConnectCard />
-          </div>
+          )}
 
           <Card className="shadow-sm">
             <CardHeader className="py-3 space-y-3">
@@ -754,7 +830,7 @@ export default function EncuestasPage() {
                           colSpan={12}
                           className="text-center text-sm text-muted-foreground py-10"
                         >
-                          Sin encuestas realizadas. Importe el Excel exportado de Microsoft Forms.
+                          Sin encuestas realizadas. Use «Diligenciar encuesta» o importe Excel.
                         </TableCell>
                       </TableRow>
                     ) : (

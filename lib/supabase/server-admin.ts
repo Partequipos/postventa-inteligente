@@ -22,6 +22,55 @@ function createServiceRoleClient(): SupabaseClient {
   });
 }
 
+const ENCUESTAS_ROLES = new Set(['administrador', 'encuestador']);
+
+export interface AuthenticatedPerfil {
+  userId: string;
+  email: string;
+  rol: string;
+  nombre: string | null;
+}
+
+export async function verifyRequestEncuestasRole(
+  accessToken: string
+): Promise<AuthenticatedPerfil> {
+  const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
+  const {
+    data: { user },
+    error,
+  } = await userClient.auth.getUser();
+
+  if (error || !user) {
+    throw new Error('Sesión no válida o expirada.');
+  }
+
+  const { data: perfil, error: perfilError } = await userClient
+    .from('perfiles')
+    .select('rol,email,nombre')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (perfilError) {
+    throw new Error(perfilError.message);
+  }
+
+  const rol = String(perfil?.rol ?? '');
+  if (!ENCUESTAS_ROLES.has(rol)) {
+    throw new Error('Solo administradores y encuestadores pueden diligenciar encuestas.');
+  }
+
+  return {
+    userId: user.id,
+    email: (perfil?.email ?? user.email ?? '').trim(),
+    rol,
+    nombre: perfil?.nombre ?? null,
+  };
+}
+
 export async function verifyRequestIsAdministrator(accessToken: string): Promise<string> {
   const userClient = createClient(supabaseUrl, supabaseAnonKey, {
     global: { headers: { Authorization: `Bearer ${accessToken}` } },

@@ -1,9 +1,22 @@
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import type { NpsSurveySubmitPayload } from '@/lib/encuestas/nps-survey';
 import type {
   EncuestaOportunidad,
   EncuestaOportunidadEstado,
   EncuestaRealizada,
 } from '@/types/database';
+
+export interface SubmitEncuestaNpsResult {
+  ok: boolean;
+  encuestaId: string | null;
+  formsId: string;
+  nps: number;
+  tipoCliente: string;
+  oportunidadActualizada: boolean;
+  emailSent: boolean;
+  emailSkipped: boolean;
+  warning?: string;
+}
 
 export interface EncuestaOportunidadesQuery {
   search?: string;
@@ -157,6 +170,41 @@ export async function updateOportunidadEstado(
     })
     .eq('id', id);
   if (error) throw new Error(error.message || 'No se pudo actualizar el estado');
+}
+
+export async function submitEncuestaNps(
+  payload: NpsSurveySubmitPayload
+): Promise<SubmitEncuestaNpsResult> {
+  if (!isSupabaseConfigured()) {
+    throw new Error('Supabase no configurado');
+  }
+
+  const supabase = getSupabaseClient();
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
+  if (!token) {
+    throw new Error('Debe iniciar sesión para enviar la encuesta.');
+  }
+
+  const response = await fetch('/api/encuestas/submit-nps', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const json = (await response.json().catch(() => ({}))) as SubmitEncuestaNpsResult & {
+    error?: string;
+    errors?: string[];
+  };
+
+  if (!response.ok) {
+    throw new Error(json.error ?? 'No se pudo enviar la encuesta.');
+  }
+
+  return json;
 }
 
 export async function fetchEncuestaKpis(): Promise<{
