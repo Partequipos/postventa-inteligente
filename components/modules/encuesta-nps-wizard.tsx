@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { useSubmitEncuestaNps } from '@/hooks/use-encuestas';
+import { PARTEQUIPOS_LOGO_URL } from '@/lib/brand';
 import {
   ATENCION_FACTORES,
   emptyNpsSurveyForm,
@@ -297,11 +298,21 @@ export function EncuestaNpsWizard({
       }}
     >
       <SheetContent side="right" className="w-full sm:max-w-lg flex flex-col p-0 gap-0">
-        <SheetHeader className="px-6 pt-6 pb-4 border-b bg-gradient-to-r from-[#cf1b22]/10 to-[#7c3aed]/10">
-          <SheetTitle className="text-base font-semibold tracking-wide text-[#cf1b22]">
-            ENCUESTA DE SATISFACCIÓN
-          </SheetTitle>
-          <SheetDescription className="text-xs capitalize">{todayEsCo()}</SheetDescription>
+        <SheetHeader className="px-6 pt-5 pb-4 border-b bg-gradient-to-r from-[#cf1b22]/10 to-[#7c3aed]/10 space-y-3">
+          <div className="flex items-center gap-3 pr-8">
+            {/* eslint-disable-next-line @next/next/no-img-element -- logo CDN externo Partequipos */}
+            <img
+              src={PARTEQUIPOS_LOGO_URL}
+              alt="Partequipos Maquinaria"
+              className="h-10 w-auto max-w-[160px] object-contain object-left shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <SheetTitle className="text-base font-semibold tracking-wide text-[#cf1b22]">
+                ENCUESTA DE SATISFACCIÓN
+              </SheetTitle>
+              <SheetDescription className="text-xs capitalize">{todayEsCo()}</SheetDescription>
+            </div>
+          </div>
           {surveyorEmail ? (
             <p className="text-[11px] text-muted-foreground">Encuestador: {surveyorEmail}</p>
           ) : null}

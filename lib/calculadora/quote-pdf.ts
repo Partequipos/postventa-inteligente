@@ -8,9 +8,9 @@ import type {
   TelemetriaEquipo,
 } from '@/types/database';
 
-/** Logo oficial PARTEQUIPOS MAQUINARIA (Cloudinary). */
-export const PARTEQUIPOS_LOGO_URL =
-  'https://res.cloudinary.com/dbufrzoda/image/upload/v1750457354/Captura_de_pantalla_2025-06-20_170819_wzmyli.png';
+import { PARTEQUIPOS_LOGO_URL } from '@/lib/brand';
+
+export { PARTEQUIPOS_LOGO_URL };
 
 const BRAND_RGB = { r: 207, g: 27, b: 34 } as const;
 const PAGE_MARGIN = 8;
