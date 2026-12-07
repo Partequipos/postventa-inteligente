@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { sendNpsNotificationEmails } from '@/lib/encuestas/nps-email-send';
 import {
   allocateNextFormsId,
+  isNoContesta,
   mapNpsFormToDbPayload,
   npsToTipoCliente,
   validateNpsSurveyForm,
@@ -61,7 +62,10 @@ export async function POST(request: Request) {
 
   const validationErrors = validateNpsSurveyForm(body);
   if (validationErrors.length > 0) {
-    return NextResponse.json({ error: validationErrors[0], errors: validationErrors }, { status: 422 });
+    return NextResponse.json(
+      { error: validationErrors[0], errors: validationErrors },
+      { status: 422 }
+    );
   }
 
   const admin = createClient(supabaseUrl, serviceKey, {
@@ -70,6 +74,7 @@ export async function POST(request: Request) {
 
   const formsId = await allocateNextFormsId(admin);
   const surveyorEmail = perfil.email || 'encuestador@app';
+  const noContesta = isNoContesta(body);
   const dbPayload = mapNpsFormToDbPayload({
     values: body,
     formsId,
@@ -93,12 +98,13 @@ export async function POST(request: Request) {
 
   const encuestaId = inserted?.id ?? null;
   let oportunidadActualizada = false;
+  const oppEstado = noContesta ? 'no_contesta' : 'encuestada';
 
   if (body.oportunidadId) {
     const { error: oppError } = await admin
       .from('encuesta_oportunidades')
       .update({
-        estado: 'encuestada',
+        estado: oppEstado,
         encuesta_realizada_id: encuestaId,
         updated_at: new Date().toISOString(),
         updated_by: surveyorEmail,
@@ -113,7 +119,7 @@ export async function POST(request: Request) {
       const { error: oppError } = await admin
         .from('encuesta_oportunidades')
         .update({
-          estado: 'encuestada',
+          estado: oppEstado,
           encuesta_realizada_id: encuestaId,
           updated_at: new Date().toISOString(),
           updated_by: surveyorEmail,
@@ -124,6 +130,22 @@ export async function POST(request: Request) {
 
       oportunidadActualizada = !oppError;
     }
+  }
+
+  if (noContesta) {
+    return NextResponse.json({
+      ok: true,
+      encuestaId,
+      formsId,
+      nps: null,
+      tipoCliente: null,
+      resultadoContacto: 'no_contesta',
+      oportunidadActualizada,
+      emailSent: false,
+      emailSkipped: true,
+      warning: undefined,
+      message: 'Registrado como Cliente no contesta. Sin correo.',
+    });
   }
 
   const nps = body.nps ?? 0;
@@ -141,6 +163,7 @@ export async function POST(request: Request) {
     formsId,
     nps,
     tipoCliente,
+    resultadoContacto: 'encuestado',
     oportunidadActualizada,
     emailSent: emailResult.sent,
     emailSkipped: emailResult.skipped,

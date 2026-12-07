@@ -10,12 +10,14 @@ export interface SubmitEncuestaNpsResult {
   ok: boolean;
   encuestaId: string | null;
   formsId: string;
-  nps: number;
-  tipoCliente: string;
+  nps: number | null;
+  tipoCliente: string | null;
+  resultadoContacto?: 'encuestado' | 'no_contesta';
   oportunidadActualizada: boolean;
   emailSent: boolean;
   emailSkipped: boolean;
   warning?: string;
+  message?: string;
 }
 
 export interface EncuestaOportunidadesQuery {

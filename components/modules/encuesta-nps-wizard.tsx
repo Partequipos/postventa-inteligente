@@ -23,28 +23,32 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
-import { useSubmitEncuestaNps } from '@/hooks/use-encuestas';
+import { useEncuestaOportunidades, useSubmitEncuestaNps } from '@/hooks/use-encuestas';
 import { PARTEQUIPOS_LOGO_URL } from '@/lib/brand';
 import {
   ATENCION_FACTORES,
   emptyNpsSurveyForm,
   inferServicioFromOportunidad,
+  isNoContesta,
   LIKERT_OPCIONES,
   matchSedeFromText,
   NPS_ENCARGADO_AREA,
+  NPS_RESULTADO_OPTIONS,
   NPS_SEDES,
   NPS_SERVICIOS,
   PORQUE_NO_RESUELTO_OPCIONES,
   TIEMPO_COTIZACION_OPCIONES,
+  validateNpsNoContesta,
   validateNpsSurveyForm,
   type LikertOpcion,
+  type NpsResultadoContacto,
   type NpsSurveyFormValues,
   type NpsSurveySubmitPayload,
 } from '@/lib/encuestas/nps-survey';
 import type { EncuestaOportunidad } from '@/types/database';
 import { cn } from '@/lib/utils';
 
-const WIZARD_STEPS = ['intro', 'datos', 'servicio', 'atencion', 'nps'] as const;
+const WIZARD_STEPS = ['intro', 'datos', 'servicio', 'atencion', 'nps', 'cierre'] as const;
 type WizardStep = (typeof WIZARD_STEPS)[number];
 
 const STEP_LABELS: Record<WizardStep, string> = {
@@ -53,6 +57,7 @@ const STEP_LABELS: Record<WizardStep, string> = {
   servicio: 'Servicio',
   atencion: 'Atención',
   nps: 'NPS',
+  cierre: 'Cierre',
 };
 
 const ATENCION_LABELS: Record<string, string> = {
@@ -83,8 +88,44 @@ function stepIndex(step: WizardStep): number {
   return WIZARD_STEPS.indexOf(step);
 }
 
-function validateStep(step: WizardStep, values: NpsSurveyFormValues): string[] {
-  if (step === 'intro') return [];
+function applyOportunidadToForm(
+  base: NpsSurveyFormValues,
+  opp: EncuestaOportunidad
+): NpsSurveyFormValues {
+  return {
+    ...base,
+    cliente: opp.cliente ?? '',
+    ott: opp.ott ?? '',
+    sede: matchSedeFromText(opp.sede) || base.sede,
+    servicio: inferServicioFromOportunidad(opp.tipo_servicio) || base.servicio,
+    encargadoArea: NPS_ENCARGADO_AREA,
+  };
+}
+
+function validateStep(
+  step: WizardStep,
+  values: NpsSurveyFormValues,
+  oportunidadId: string | null
+): string[] {
+  if (step === 'intro') {
+    if (!oportunidadId && !values.ott.trim()) {
+      return ['Seleccione una encuesta disponible para continuar.'];
+    }
+    return [];
+  }
+  if (step === 'cierre') {
+    if (!values.resultadoContacto) {
+      return ['Seleccione la observación: Encuestado o Cliente no contesta.'];
+    }
+    if (values.resultadoContacto === 'encuestado') {
+      return validateNpsSurveyForm({
+        ...values,
+        resultadoContacto: 'encuestado',
+        observacionCierre: values.observacionCierre || 'Encuestado',
+      });
+    }
+    return validateNpsNoContesta(values);
+  }
   if (step === 'datos') {
     const errs: string[] = [];
     if (!values.sede) errs.push('Seleccione la sede.');
@@ -135,7 +176,19 @@ function validateStep(step: WizardStep, values: NpsSurveyFormValues): string[] {
     }
     return e;
   }
-  return validateNpsSurveyForm(values);
+  if (step === 'nps') {
+    const errs: string[] = [];
+    if (values.nps == null || values.nps < 0 || values.nps > 10) {
+      errs.push('Seleccione la puntuación NPS (0 a 10).');
+    }
+    if (!values.porqueNps.trim()) {
+      errs.push('El motivo de la puntuación NPS es obligatorio.');
+    } else if ((values.nps ?? -1) < 7 && values.porqueNps.trim().length < 8) {
+      errs.push('Para NPS menor a 7, amplíe el motivo de la puntuación.');
+    }
+    return errs;
+  }
+  return [];
 }
 
 function FieldBlock({
@@ -196,35 +249,52 @@ export function EncuestaNpsWizard({
   surveyorEmail = '',
 }: EncuestaNpsWizardProps) {
   const submit = useSubmitEncuestaNps();
+  const { data: disponiblesData, isLoading: loadingDisponibles } = useEncuestaOportunidades({
+    estado: 'disponible',
+    page: 1,
+    pageSize: 100,
+  });
+  const disponibles = disponiblesData?.rows ?? [];
+
   const [step, setStep] = useState<WizardStep>('intro');
   const [values, setValues] = useState<NpsSurveyFormValues>(emptyNpsSurveyForm());
   const [oportunidadId, setOportunidadId] = useState<string | null>(null);
+  const [selectedOpp, setSelectedOpp] = useState<EncuestaOportunidad | null>(null);
 
   const reset = useCallback(() => {
     setStep('intro');
     setValues(emptyNpsSurveyForm());
     setOportunidadId(null);
+    setSelectedOpp(null);
   }, []);
 
   useEffect(() => {
     if (!open) return;
     const base = emptyNpsSurveyForm();
     if (oportunidad) {
-      base.cliente = oportunidad.cliente ?? '';
-      base.ott = oportunidad.ott ?? '';
-      base.sede = matchSedeFromText(oportunidad.sede);
-      base.servicio = inferServicioFromOportunidad(oportunidad.tipo_servicio);
+      const filled = applyOportunidadToForm(base, oportunidad);
+      setValues(filled);
       setOportunidadId(oportunidad.id);
+      setSelectedOpp(oportunidad);
     } else {
+      setValues(base);
       setOportunidadId(null);
+      setSelectedOpp(null);
     }
-    setValues(base);
     setStep('intro');
   }, [open, oportunidad]);
 
   const patch = useCallback((partial: Partial<NpsSurveyFormValues>) => {
     setValues((prev) => ({ ...prev, ...partial }));
   }, []);
+
+  const selectDisponible = (oppId: string) => {
+    const opp = disponibles.find((r: EncuestaOportunidad) => r.id === oppId) ?? null;
+    if (!opp) return;
+    setSelectedOpp(opp);
+    setOportunidadId(opp.id);
+    setValues((prev) => applyOportunidadToForm(prev, opp));
+  };
 
   const toggleFactor = (factor: string) => {
     setValues((prev) => {
@@ -239,10 +309,18 @@ export function EncuestaNpsWizard({
   };
 
   const goNext = () => {
-    const errs = validateStep(step, values);
+    const errs = validateStep(step, values, oportunidadId);
     if (errs.length > 0) {
       toast.error(errs[0]);
       return;
+    }
+    if (step === 'intro') {
+      setValues((prev) => ({
+        ...prev,
+        resultadoContacto: 'encuestado',
+        observacionCierre: 'Encuestado',
+        encargadoArea: NPS_ENCARGADO_AREA,
+      }));
     }
     const idx = stepIndex(step);
     if (idx < WIZARD_STEPS.length - 1) {
@@ -255,21 +333,41 @@ export function EncuestaNpsWizard({
     if (idx > 0) setStep(WIZARD_STEPS[idx - 1]);
   };
 
-  const handleSubmit = async () => {
-    const errs = validateNpsSurveyForm(values);
+  const handleSubmit = async (forced?: NpsResultadoContacto) => {
+    const nextValues: NpsSurveyFormValues = {
+      ...values,
+      resultadoContacto: forced ?? values.resultadoContacto,
+      observacionCierre:
+        (forced ?? values.resultadoContacto) === 'no_contesta'
+          ? values.observacionCierre.trim() || 'Cliente no contesta'
+          : values.observacionCierre.trim() || 'Encuestado',
+      encargadoArea: values.encargadoArea || NPS_ENCARGADO_AREA,
+    };
+
+    const errs = validateNpsSurveyForm(nextValues);
     if (errs.length > 0) {
       toast.error(errs[0]);
       return;
     }
+    if (!oportunidadId && !nextValues.ott.trim()) {
+      toast.error('Seleccione una encuesta disponible.');
+      return;
+    }
 
     const payload: NpsSurveySubmitPayload = {
-      ...values,
+      ...nextValues,
       oportunidadId,
     };
 
     try {
       const result = await submit.mutateAsync(payload);
-      toast.success(`Encuesta registrada · ID ${result.formsId} · NPS ${result.nps}`);
+      if (isNoContesta(nextValues)) {
+        toast.success(`Registrado · ID ${result.formsId} · Cliente no contesta (sin correo)`);
+      } else {
+        toast.success(
+          `Encuesta registrada · ID ${result.formsId} · NPS ${result.nps ?? '—'} · Encuestado`
+        );
+      }
       if (result.warning) {
         toast.warning(result.warning);
       }
@@ -286,8 +384,9 @@ export function EncuestaNpsWizard({
     return null;
   }, [values.nps]);
 
-  const isLast = step === 'nps';
+  const isLast = step === 'cierre';
   const isIntro = step === 'intro';
+  const guideOpp = selectedOpp ?? oportunidad ?? null;
 
   return (
     <Sheet
@@ -298,7 +397,7 @@ export function EncuestaNpsWizard({
       }}
     >
       <SheetContent side="right" className="w-full sm:max-w-lg flex flex-col p-0 gap-0">
-        <SheetHeader className="px-6 pt-5 pb-4 border-b bg-gradient-to-r from-[#cf1b22]/10 to-[#7c3aed]/10 space-y-3">
+        <SheetHeader className="px-6 pt-5 pb-3 border-b bg-gradient-to-r from-[#cf1b22]/10 to-[#7c3aed]/10 space-y-3">
           <div className="flex items-center gap-3 pr-8">
             {/* eslint-disable-next-line @next/next/no-img-element -- logo CDN externo Partequipos */}
             <img
@@ -316,15 +415,38 @@ export function EncuestaNpsWizard({
           {surveyorEmail ? (
             <p className="text-[11px] text-muted-foreground">Encuestador: {surveyorEmail}</p>
           ) : null}
+          <GuiaContactoHeader
+            oportunidad={guideOpp}
+            cliente={values.cliente}
+            ott={values.ott}
+            sede={values.sede}
+            servicio={values.servicio}
+          />
         </SheetHeader>
 
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
           <StepProgress step={step} />
 
-          {step === 'intro' && <IntroStep onStart={() => setStep('datos')} />}
+          {step === 'intro' && (
+            <IntroStep
+              disponibles={disponibles}
+              loadingDisponibles={loadingDisponibles}
+              selectedId={oportunidadId}
+              onSelect={selectDisponible}
+              onStartEncuestado={goNext}
+              onRegisterNoContesta={() => {
+                if (!oportunidadId) {
+                  toast.error('Seleccione primero una encuesta disponible.');
+                  return;
+                }
+                void handleSubmit('no_contesta');
+              }}
+              submitting={submit.isPending}
+            />
+          )}
 
           {step === 'datos' && (
-            <DatosStep values={values} patch={patch} oportunidad={oportunidad} />
+            <DatosStep values={values} patch={patch} oportunidad={guideOpp} />
           )}
 
           {step === 'servicio' && <ServicioStep values={values} patch={patch} />}
@@ -334,6 +456,15 @@ export function EncuestaNpsWizard({
           )}
 
           {step === 'nps' && <NpsStep values={values} patch={patch} npsHint={npsHint} />}
+
+          {step === 'cierre' && (
+            <CierreStep
+              values={values}
+              patch={patch}
+              onSubmit={() => void handleSubmit()}
+              submitting={submit.isPending}
+            />
+          )}
         </div>
 
         <div className="border-t px-6 py-4 flex items-center justify-between gap-2 bg-background">
@@ -357,9 +488,11 @@ export function EncuestaNpsWizard({
               onClick={() => void handleSubmit()}
             >
               {submit.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Enviar encuesta
+              {values.resultadoContacto === 'no_contesta'
+                ? 'Registrar no contesta'
+                : 'Enviar encuesta'}
             </Button>
-          ) : (
+          ) : isIntro ? null : (
             <Button
               type="button"
               size="sm"
@@ -377,28 +510,215 @@ export function EncuestaNpsWizard({
   );
 }
 
-function IntroStep({ onStart }: Readonly<{ onStart: () => void }>) {
+function GuiaContactoHeader({
+  oportunidad,
+  cliente,
+  ott,
+  sede,
+  servicio,
+}: Readonly<{
+  oportunidad: EncuestaOportunidad | null;
+  cliente: string;
+  ott: string;
+  sede: string;
+  servicio: string;
+}>) {
+  const items = [
+    { label: 'OTT', value: ott || oportunidad?.ott },
+    { label: 'Cliente', value: cliente || oportunidad?.cliente },
+    { label: 'Sede', value: sede || oportunidad?.sede },
+    { label: 'Teléfono', value: oportunidad?.telefono_contacto },
+    { label: 'Servicio', value: servicio || oportunidad?.tipo_servicio },
+    { label: 'Equipo', value: [oportunidad?.marca, oportunidad?.equipo].filter(Boolean).join(' ') },
+  ].filter((i) => (i.value ?? '').toString().trim());
+
+  if (items.length === 0) {
+    return (
+      <p className="text-[11px] text-muted-foreground rounded-md border border-dashed px-2.5 py-2">
+        Seleccione una encuesta disponible para ver aquí la guía de contacto.
+      </p>
+    );
+  }
+
+  return (
+    <div className="rounded-md border border-[#cf1b22]/20 bg-white/70 px-2.5 py-2">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-[#cf1b22] mb-1.5">
+        Guía para el encuestador
+      </p>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+        {items.map((item) => (
+          <div key={item.label} className="min-w-0">
+            <p className="text-[9px] uppercase text-muted-foreground">{item.label}</p>
+            <p className="text-[11px] font-medium truncate" title={String(item.value)}>
+              {item.value}
+            </p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function IntroStep({
+  disponibles,
+  loadingDisponibles,
+  selectedId,
+  onSelect,
+  onStartEncuestado,
+  onRegisterNoContesta,
+  submitting,
+}: Readonly<{
+  disponibles: EncuestaOportunidad[];
+  loadingDisponibles: boolean;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  onStartEncuestado: () => void;
+  onRegisterNoContesta: () => void;
+  submitting: boolean;
+}>) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground leading-relaxed">
-        Su opinión es muy importante para nosotros. Le agradeceríamos que dedicara{' '}
-        <strong>5 minutos</strong> a proporcionarnos sus comentarios, los cuales nos ayudarán a
-        mejorar la calidad de nuestros productos/servicios y a asegurarnos de que siempre tenga
-        una experiencia positiva.
+        Elija una encuesta disponible, confirme los datos en el encabezado y registre el resultado
+        del llamado. Si el cliente responde, diligencie el cuestionario; si no contesta, regístrelo
+        sin enviar correo.
       </p>
+
+      <FieldBlock label="Encuesta disponible *">
+        <Select
+          value={selectedId ?? undefined}
+          onValueChange={onSelect}
+          disabled={loadingDisponibles || submitting}
+        >
+          <SelectTrigger>
+            <SelectValue
+              placeholder={
+                loadingDisponibles ? 'Cargando…' : 'Seleccione OTT / cliente disponible'
+              }
+            />
+          </SelectTrigger>
+          <SelectContent className="max-h-72">
+            {disponibles.length === 0 ? (
+              <SelectItem value="__empty" disabled>
+                No hay oportunidades disponibles
+              </SelectItem>
+            ) : (
+              disponibles.map((opp) => (
+                <SelectItem key={opp.id} value={opp.id}>
+                  {opp.ott} · {opp.cliente}
+                  {opp.sede ? ` · ${opp.sede}` : ''}
+                </SelectItem>
+              ))
+            )}
+          </SelectContent>
+        </Select>
+      </FieldBlock>
+
       <div className="rounded-lg border border-[#7c3aed]/20 bg-[#7c3aed]/5 p-3 text-xs text-muted-foreground">
         <p className="font-medium text-[#7c3aed] mb-1 flex items-center gap-1.5">
           <Sparkles className="h-3.5 w-3.5" />
           ¿Qué es el Net Promoter Score?
         </p>
         <p>
-          El Net Promoter Score (NPS) es una métrica muy utilizada para medir la satisfacción y
-          la lealtad de los clientes. Revela quiénes son los mejores defensores de tu negocio y
-          quiénes están tan descontentos que podrían difundir un boca a boca negativo.
+          El Net Promoter Score (NPS) mide la probabilidad de que el cliente recomiende
+          Partequipos (0–10). Solo aplica cuando el cliente sí contestó la encuesta.
         </p>
       </div>
-      <Button type="button" className="w-full bg-[#cf1b22] hover:bg-[#b0161d]" onClick={onStart}>
-        Empezar ahora
+
+      <div className="grid gap-2">
+        <Button
+          type="button"
+          className="w-full bg-[#cf1b22] hover:bg-[#b0161d]"
+          disabled={!selectedId || submitting}
+          onClick={onStartEncuestado}
+        >
+          Cliente contestó · Empezar encuesta
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full border-amber-300 text-amber-800 hover:bg-amber-50"
+          disabled={!selectedId || submitting}
+          onClick={onRegisterNoContesta}
+        >
+          {submitting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+          Registrar: Cliente no contesta
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function CierreStep({
+  values,
+  patch,
+  onSubmit,
+  submitting,
+}: Readonly<{
+  values: NpsSurveyFormValues;
+  patch: (p: Partial<NpsSurveyFormValues>) => void;
+  onSubmit: () => void;
+  submitting: boolean;
+}>) {
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        Confirme la observación de cierre. Esto define si se envía el correo NPS y cómo queda
+        registrada la gestión.
+      </p>
+      <FieldBlock label="Observación *">
+        <RadioGroup
+          value={values.resultadoContacto}
+          onValueChange={(v) =>
+            patch({
+              resultadoContacto: v as NpsResultadoContacto,
+              observacionCierre:
+                v === 'no_contesta' ? 'Cliente no contesta' : 'Encuestado',
+            })
+          }
+          className="space-y-2"
+        >
+          {NPS_RESULTADO_OPTIONS.map((opt) => (
+            <label
+              key={opt.value}
+              className={cn(
+                'flex flex-col gap-1 rounded-md border px-3 py-2.5 cursor-pointer',
+                values.resultadoContacto === opt.value
+                  ? 'border-[#cf1b22] bg-[#cf1b22]/5'
+                  : 'border-border hover:bg-muted/40'
+              )}
+            >
+              <span className="flex items-center gap-2">
+                <RadioGroupItem value={opt.value} />
+                <span className="text-sm font-medium">{opt.label}</span>
+              </span>
+              <span className="text-[11px] text-muted-foreground pl-6">{opt.hint}</span>
+            </label>
+          ))}
+        </RadioGroup>
+      </FieldBlock>
+      <FieldBlock label="Nota adicional (opcional)">
+        <Textarea
+          rows={2}
+          value={values.observacionCierre}
+          onChange={(e) => patch({ observacionCierre: e.target.value })}
+          placeholder={
+            values.resultadoContacto === 'no_contesta'
+              ? 'Cliente no contesta'
+              : 'Encuestado'
+          }
+        />
+      </FieldBlock>
+      <Button
+        type="button"
+        className="w-full bg-[#cf1b22] hover:bg-[#b0161d]"
+        disabled={submitting || !values.resultadoContacto}
+        onClick={onSubmit}
+      >
+        {submitting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+        {values.resultadoContacto === 'no_contesta'
+          ? 'Guardar sin correo'
+          : 'Enviar encuesta y correo'}
       </Button>
     </div>
   );
