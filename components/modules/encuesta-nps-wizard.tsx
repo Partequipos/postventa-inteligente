@@ -11,7 +11,9 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
@@ -574,10 +576,12 @@ function GuiaContactoHeader({
   );
 }
 
-function estadoDisponibleLabel(estado: string): string {
-  if (estado === 'no_contesta') return 'No atiende (reintento)';
-  if (estado === 'disponible') return 'Disponible';
-  return estado;
+function formatOportunidadSelectLabel(opp: EncuestaOportunidad): string {
+  const sede = opp.sede ? ` · ${opp.sede}` : '';
+  if (opp.estado === 'no_contesta') {
+    return `Cliente no contesta · ${opp.ott} · ${opp.cliente}${sede}`;
+  }
+  return `Disponible · ${opp.ott} · ${opp.cliente}${sede}`;
 }
 
 function IntroStep({
@@ -597,12 +601,25 @@ function IntroStep({
   onRegisterSinCuestionario: (resultado: NpsResultadoContacto) => void;
   submitting: boolean;
 }>) {
+  const { sinLlamar, yaLlamadasNoContesta } = useMemo(() => {
+    const sinLlamarRows: EncuestaOportunidad[] = [];
+    const reintentoRows: EncuestaOportunidad[] = [];
+    for (const opp of disponibles) {
+      if (opp.estado === 'no_contesta') {
+        reintentoRows.push(opp);
+      } else {
+        sinLlamarRows.push(opp);
+      }
+    }
+    return { sinLlamar: sinLlamarRows, yaLlamadasNoContesta: reintentoRows };
+  }, [disponibles]);
+
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground leading-relaxed">
-        Elija una encuesta <strong>disponible</strong> o una en la que el cliente{' '}
-        <strong>no atendió el teléfono</strong> (para reintentar). Confirme los datos en el
-        encabezado y registre el resultado del llamado.
+        Elija una encuesta <strong>disponible</strong> (aún no llamada) o una marcada como{' '}
+        <strong>Cliente no contesta</strong> (ya llamada; puede reintentar). Confirme los datos
+        en el encabezado y registre el resultado del llamado.
       </p>
 
       <FieldBlock label="Encuesta disponible *">
@@ -616,7 +633,7 @@ function IntroStep({
               placeholder={
                 loadingDisponibles
                   ? 'Cargando…'
-                  : 'Seleccione OTT / cliente (disponible o reintento)'
+                  : 'Seleccione OTT / cliente'
               }
             />
           </SelectTrigger>
@@ -626,17 +643,39 @@ function IntroStep({
                 No hay oportunidades disponibles ni pendientes de reintento
               </SelectItem>
             ) : (
-              disponibles.map((opp) => (
-                <SelectItem key={opp.id} value={opp.id}>
-                  [{estadoDisponibleLabel(opp.estado)}] {opp.ott} · {opp.cliente}
-                  {opp.sede ? ` · ${opp.sede}` : ''}
-                </SelectItem>
-              ))
+              <>
+                {sinLlamar.length > 0 ? (
+                  <SelectGroup>
+                    <SelectLabel className="text-[11px] font-semibold text-emerald-700">
+                      Disponibles — aún no llamadas ({sinLlamar.length})
+                    </SelectLabel>
+                    {sinLlamar.map((opp) => (
+                      <SelectItem key={opp.id} value={opp.id}>
+                        {formatOportunidadSelectLabel(opp)}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                ) : null}
+                {yaLlamadasNoContesta.length > 0 ? (
+                  <SelectGroup>
+                    <SelectLabel className="text-[11px] font-semibold text-amber-800">
+                      Cliente no contesta — ya llamadas · reintento (
+                      {yaLlamadasNoContesta.length})
+                    </SelectLabel>
+                    {yaLlamadasNoContesta.map((opp) => (
+                      <SelectItem key={opp.id} value={opp.id}>
+                        {formatOportunidadSelectLabel(opp)}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                ) : null}
+              </>
             )}
           </SelectContent>
         </Select>
         <p className="text-[11px] text-muted-foreground">
-          Incluye disponibles y «no atiende el teléfono» para volver a llamar si lo desea.
+          El listado separa las que aún no se han llamado de las ya registradas como «Cliente
+          no contesta» para reintentar.
         </p>
       </FieldBlock>
 
