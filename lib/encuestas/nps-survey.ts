@@ -59,7 +59,10 @@ export const PORQUE_NO_RESUELTO_OPCIONES = [
 export type NpsTipoCliente = 'Promotor' | 'Pasivo' | 'Detractor';
 
 /** Resultado del contacto telefónico al cerrar la gestión. */
-export type NpsResultadoContacto = 'encuestado' | 'no_contesta';
+export type NpsResultadoContacto =
+  | 'encuestado'
+  | 'no_contesta'
+  | 'no_quiere_responder';
 
 export const NPS_RESULTADO_OPTIONS: Array<{
   value: NpsResultadoContacto;
@@ -68,13 +71,18 @@ export const NPS_RESULTADO_OPTIONS: Array<{
 }> = [
   {
     value: 'encuestado',
-    label: 'Encuestado',
-    hint: 'El cliente contestó. Se guarda la encuesta completa y se envía el correo NPS.',
+    label: '1. Encuestado',
+    hint: 'El cliente atendió y respondió. Se guarda la encuesta completa y se envía el correo NPS.',
   },
   {
     value: 'no_contesta',
-    label: 'Cliente no contesta',
-    hint: 'Queda registrada como realizada (no contesta). No se envía correo.',
+    label: '2. Cliente no contesta (no atiende el teléfono)',
+    hint: 'No contestó / no atendió la llamada. Queda registrada; puede reintentarse después. Sin correo.',
+  },
+  {
+    value: 'no_quiere_responder',
+    label: '3. Cliente no quiere responder la encuesta',
+    hint: 'Atendió pero rechazó diligenciar. Se registra como descartada. Sin correo.',
   },
 ];
 
@@ -101,7 +109,7 @@ export interface NpsSurveyFormValues {
   porqueValorAlto: string;
   nps: number | null;
   porqueNps: string;
-  /** Observación de cierre: Encuestado | Cliente no contesta */
+  /** Observación de cierre: encuestado | no atiende | no quiere responder */
   resultadoContacto: NpsResultadoContacto | '';
   observacionCierre: string;
 }
@@ -139,8 +147,40 @@ export function emptyNpsSurveyForm(): NpsSurveyFormValues {
   };
 }
 
+/** @deprecated Prefer isSinCuestionarioNps — se mantiene por compatibilidad. */
+export function isSinCuestionarioNps(
+  values: Pick<NpsSurveyFormValues, 'resultadoContacto'>
+): boolean {
+  return (
+    values.resultadoContacto === 'no_contesta' ||
+    values.resultadoContacto === 'no_quiere_responder'
+  );
+}
+
+/** Alias: sin cuestionario (no atiende o no quiere responder). */
 export function isNoContesta(values: Pick<NpsSurveyFormValues, 'resultadoContacto'>): boolean {
-  return values.resultadoContacto === 'no_contesta';
+  return isSinCuestionarioNps(values);
+}
+
+export function observacionDefaultPorResultado(
+  resultado: NpsResultadoContacto | ''
+): string {
+  if (resultado === 'no_contesta') {
+    return 'Cliente no contesta (no atiende el teléfono)';
+  }
+  if (resultado === 'no_quiere_responder') {
+    return 'Cliente no quiere responder la encuesta';
+  }
+  if (resultado === 'encuestado') return 'Encuestado';
+  return '';
+}
+
+export function oportunidadEstadoPorResultado(
+  resultado: NpsResultadoContacto
+): 'encuestada' | 'no_contesta' | 'descartada' {
+  if (resultado === 'no_contesta') return 'no_contesta';
+  if (resultado === 'no_quiere_responder') return 'descartada';
+  return 'encuestada';
 }
 
 export function matchSedeFromText(raw: string | null | undefined): NpsSede | '' {
@@ -169,20 +209,22 @@ export function npsToTipoCliente(nps: number): NpsTipoCliente {
   return 'Promotor';
 }
 
-/** Validación mínima para registrar «Cliente no contesta» sin cuestionario NPS. */
+/** Validación mínima para cierre sin cuestionario NPS (no atiende / no quiere responder). */
 export function validateNpsNoContesta(values: NpsSurveyFormValues): string[] {
   const errors: string[] = [];
   if (!values.cliente.trim()) errors.push('Indique el cliente (elige una encuesta disponible).');
   if (!values.ott.trim()) errors.push('Indique la OTT (elige una encuesta disponible).');
   if (!values.sede) errors.push('Indique la sede.');
-  if (values.resultadoContacto !== 'no_contesta') {
-    errors.push('Seleccione la observación «Cliente no contesta».');
+  if (!isSinCuestionarioNps(values)) {
+    errors.push(
+      'Seleccione la observación: no atiende el teléfono o no quiere responder la encuesta.'
+    );
   }
   return errors;
 }
 
 export function validateNpsSurveyForm(values: NpsSurveyFormValues): string[] {
-  if (isNoContesta(values)) {
+  if (isSinCuestionarioNps(values)) {
     return validateNpsNoContesta(values);
   }
 
@@ -294,53 +336,57 @@ export function mapNpsFormToDbPayload(params: {
   oportunidadId?: string | null;
 }): Record<string, unknown> {
   const { values, formsId, surveyorEmail, surveyorName, oportunidadId } = params;
-  const noContesta = isNoContesta(values);
-  const nps = noContesta ? null : values.nps ?? null;
+  const sinCuestionario = isSinCuestionarioNps(values);
+  const nps = sinCuestionario ? null : values.nps ?? null;
   const tipoCliente = nps == null ? null : npsToTipoCliente(nps);
   const now = new Date().toISOString();
   const encuestadoNombre = surveyorName?.trim() || surveyorEmail;
   const observacionCierre =
     values.observacionCierre.trim() ||
-    (noContesta ? 'Cliente no contesta' : 'Encuestado');
+    observacionDefaultPorResultado(values.resultadoContacto);
   const obsParts = [
     observacionCierre,
     values.servicio ? `Servicio: ${values.servicio}` : null,
   ].filter(Boolean);
+  const respuestaSinCuestionario =
+    values.resultadoContacto === 'no_quiere_responder'
+      ? 'No quiere responder'
+      : 'No contesta (no atiende teléfono)';
 
   return {
     forms_id: formsId,
     observaciones: obsParts.join(' · '),
     cliente: values.cliente.trim(),
     creado: now,
-    encuestado: noContesta ? 'No' : 'Sí',
+    encuestado: sinCuestionario ? 'No' : 'Sí',
     correo_diligencia: values.sede || surveyorEmail,
     persona_encuestada: values.personaEncuestada.trim() || null,
     descripcion: values.ott.trim(),
     correo_responsable: NPS_ENCARGADO_EMAIL,
     correo: surveyorEmail,
-    servicio_en_instalaciones: noContesta ? null : values.servicioEnInstalaciones,
+    servicio_en_instalaciones: sinCuestionario ? null : values.servicioEnInstalaciones,
     calif_comportamientos_epp:
-      !noContesta && values.servicioEnInstalaciones === 'Sí'
+      !sinCuestionario && values.servicioEnInstalaciones === 'Sí'
         ? values.califComportamientosEpp || null
         : null,
     uso_epp_acorde:
-      !noContesta && values.servicioEnInstalaciones === 'Sí'
+      !sinCuestionario && values.servicioEnInstalaciones === 'Sí'
         ? values.usoEppAcorde || null
         : null,
     tipo_comunicacion: values.servicio || null,
-    encargado_area: noContesta ? NPS_ENCARGADO_AREA : values.encargadoArea,
+    encargado_area: sinCuestionario ? NPS_ENCARGADO_AREA : values.encargadoArea,
     tiempo_solucion_oportuno:
-      !noContesta &&
+      !sinCuestionario &&
       values.servicioEnInstalaciones === 'No' &&
       values.solicitudResuelta === 'Sí'
         ? values.tiempoSolucionOportuno || null
         : null,
     solicitud_resuelta:
-      !noContesta && values.servicioEnInstalaciones === 'No'
+      !sinCuestionario && values.servicioEnInstalaciones === 'No'
         ? values.solicitudResuelta || null
         : null,
     porque_no_resuelto:
-      !noContesta &&
+      !sinCuestionario &&
       values.servicioEnInstalaciones === 'No' &&
       values.solicitudResuelta === 'No'
         ? (values.porqueNoResuelto ?? '').startsWith('d)')
@@ -348,29 +394,29 @@ export function mapNpsFormToDbPayload(params: {
           : values.porqueNoResuelto
         : null,
     otra_abierta:
-      !noContesta && (values.porqueNoResuelto ?? '').startsWith('d)')
+      !sinCuestionario && (values.porqueNoResuelto ?? '').startsWith('d)')
         ? values.otraAbierta.trim() || null
         : null,
-    calif_atencion_tecnico: noContesta ? null : values.califAtencionTecnico || null,
+    calif_atencion_tecnico: sinCuestionario ? null : values.califAtencionTecnico || null,
     porque_atencion_menor_4:
-      !noContesta && Number(values.califAtencionTecnico) < 4
+      !sinCuestionario && Number(values.califAtencionTecnico) < 4
         ? joinFactores(values.atencionFactores, values.porqueAtencionMenor4)
         : null,
-    porque_atencion_tecnico: noContesta
+    porque_atencion_tecnico: sinCuestionario
       ? null
       : values.porqueAtencionTecnico.trim() || null,
-    valor_servicio: noContesta ? null : values.valorServicio || null,
+    valor_servicio: sinCuestionario ? null : values.valorServicio || null,
     porque_valor_alto:
-      !noContesta && values.valorServicio === 'Alto'
+      !sinCuestionario && values.valorServicio === 'Alto'
         ? values.porqueValorAlto.trim() || null
         : null,
-    tipo_cliente: noContesta ? 'No contesta' : tipoCliente,
+    tipo_cliente: sinCuestionario ? respuestaSinCuestionario : tipoCliente,
     nps,
-    porque_nps: noContesta ? null : values.porqueNps.trim() || null,
-    respuesta: noContesta ? 'No contesta' : tipoCliente,
+    porque_nps: sinCuestionario ? null : values.porqueNps.trim() || null,
+    respuesta: sinCuestionario ? respuestaSinCuestionario : tipoCliente,
     modificado: now,
     tiempo_respuesta_cotizacion:
-      !noContesta && values.servicioEnInstalaciones === 'No'
+      !sinCuestionario && values.servicioEnInstalaciones === 'No'
         ? values.tiempoRespuestaCotizacion || null
         : null,
     sede: values.sede,

@@ -97,8 +97,8 @@ function EstadoBadge({ estado }: Readonly<{ estado: string }>) {
     disponible: 'Disponible',
     en_proceso: 'En proceso',
     encuestada: 'Encuestada',
-    no_contesta: 'No contesta',
-    descartada: 'Descartada',
+    no_contesta: 'No atiende teléfono',
+    descartada: 'No quiere responder',
   };
   return (
     <Badge variant="outline" className={map[estado] ?? ''}>

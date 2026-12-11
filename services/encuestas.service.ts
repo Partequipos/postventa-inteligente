@@ -12,7 +12,7 @@ export interface SubmitEncuestaNpsResult {
   formsId: string;
   nps: number | null;
   tipoCliente: string | null;
-  resultadoContacto?: 'encuestado' | 'no_contesta';
+  resultadoContacto?: 'encuestado' | 'no_contesta' | 'no_quiere_responder';
   oportunidadActualizada: boolean;
   emailSent: boolean;
   emailSkipped: boolean;
@@ -24,6 +24,8 @@ export interface EncuestaOportunidadesQuery {
   search?: string;
   sede?: string;
   estado?: string;
+  /** Si viene, filtra por varios estados (p. ej. disponible + no_contesta para reintento). */
+  estados?: string[];
   marca?: string;
   page?: number;
   pageSize?: number;
@@ -65,7 +67,11 @@ export async function fetchEncuestaOportunidades(
     .order('fecha_servicio', { ascending: false, nullsFirst: false });
 
   if (query.sede && query.sede !== 'all') q = q.eq('sede', query.sede);
-  if (query.estado && query.estado !== 'all') q = q.eq('estado', query.estado);
+  if (query.estados && query.estados.length > 0) {
+    q = q.in('estado', query.estados);
+  } else if (query.estado && query.estado !== 'all') {
+    q = q.eq('estado', query.estado);
+  }
   if (query.marca && query.marca !== 'all') q = q.eq('marca', query.marca);
   if (query.search?.trim()) {
     const s = escapeIlike(query.search);

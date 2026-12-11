@@ -3,10 +3,12 @@ import { createClient } from '@supabase/supabase-js';
 import { sendNpsNotificationEmails } from '@/lib/encuestas/nps-email-send';
 import {
   allocateNextFormsId,
-  isNoContesta,
+  isSinCuestionarioNps,
   mapNpsFormToDbPayload,
   npsToTipoCliente,
+  oportunidadEstadoPorResultado,
   validateNpsSurveyForm,
+  type NpsResultadoContacto,
   type NpsSurveySubmitPayload,
 } from '@/lib/encuestas/nps-survey';
 import { verifyRequestEncuestasRole } from '@/lib/supabase/server-admin';
@@ -74,7 +76,8 @@ export async function POST(request: Request) {
 
   const formsId = await allocateNextFormsId(admin);
   const surveyorEmail = perfil.email || 'encuestador@app';
-  const noContesta = isNoContesta(body);
+  const sinCuestionario = isSinCuestionarioNps(body);
+  const resultado = body.resultadoContacto as NpsResultadoContacto;
   const dbPayload = mapNpsFormToDbPayload({
     values: body,
     formsId,
@@ -98,7 +101,7 @@ export async function POST(request: Request) {
 
   const encuestaId = inserted?.id ?? null;
   let oportunidadActualizada = false;
-  const oppEstado = noContesta ? 'no_contesta' : 'encuestada';
+  const oppEstado = oportunidadEstadoPorResultado(resultado);
 
   if (body.oportunidadId) {
     const { error: oppError } = await admin
@@ -126,25 +129,29 @@ export async function POST(request: Request) {
         })
         .eq('ott', ott)
         .eq('activo', true)
-        .in('estado', ['disponible', 'en_proceso']);
+        .in('estado', ['disponible', 'en_proceso', 'no_contesta']);
 
       oportunidadActualizada = !oppError;
     }
   }
 
-  if (noContesta) {
+  if (sinCuestionario) {
+    const message =
+      resultado === 'no_quiere_responder'
+        ? 'Registrado: cliente no quiere responder. Sin correo.'
+        : 'Registrado: cliente no atiende el teléfono. Sin correo.';
     return NextResponse.json({
       ok: true,
       encuestaId,
       formsId,
       nps: null,
       tipoCliente: null,
-      resultadoContacto: 'no_contesta',
+      resultadoContacto: resultado,
       oportunidadActualizada,
       emailSent: false,
       emailSkipped: true,
       warning: undefined,
-      message: 'Registrado como Cliente no contesta. Sin correo.',
+      message,
     });
   }
 

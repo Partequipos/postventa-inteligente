@@ -29,13 +29,14 @@ import {
   ATENCION_FACTORES,
   emptyNpsSurveyForm,
   inferServicioFromOportunidad,
-  isNoContesta,
+  isSinCuestionarioNps,
   LIKERT_OPCIONES,
   matchSedeFromText,
   NPS_ENCARGADO_AREA,
   NPS_RESULTADO_OPTIONS,
   NPS_SEDES,
   NPS_SERVICIOS,
+  observacionDefaultPorResultado,
   PORQUE_NO_RESUELTO_OPCIONES,
   TIEMPO_COTIZACION_OPCIONES,
   validateNpsNoContesta,
@@ -115,7 +116,9 @@ function validateStep(
   }
   if (step === 'cierre') {
     if (!values.resultadoContacto) {
-      return ['Seleccione la observación: Encuestado o Cliente no contesta.'];
+      return [
+        'Seleccione la observación: Encuestado, no atiende el teléfono o no quiere responder.',
+      ];
     }
     if (values.resultadoContacto === 'encuestado') {
       return validateNpsSurveyForm({
@@ -250,11 +253,21 @@ export function EncuestaNpsWizard({
 }: EncuestaNpsWizardProps) {
   const submit = useSubmitEncuestaNps();
   const { data: disponiblesData, isLoading: loadingDisponibles } = useEncuestaOportunidades({
-    estado: 'disponible',
+    estados: ['disponible', 'no_contesta'],
     page: 1,
-    pageSize: 100,
+    pageSize: 150,
   });
-  const disponibles = disponiblesData?.rows ?? [];
+  const disponibles = useMemo(() => {
+    const rows = disponiblesData?.rows ?? [];
+    return [...rows].sort((a, b) => {
+      if (a.estado === b.estado) {
+        return a.cliente.localeCompare(b.cliente, 'es');
+      }
+      if (a.estado === 'disponible') return -1;
+      if (b.estado === 'disponible') return 1;
+      return a.estado.localeCompare(b.estado, 'es');
+    });
+  }, [disponiblesData?.rows]);
 
   const [step, setStep] = useState<WizardStep>('intro');
   const [values, setValues] = useState<NpsSurveyFormValues>(emptyNpsSurveyForm());
@@ -334,13 +347,12 @@ export function EncuestaNpsWizard({
   };
 
   const handleSubmit = async (forced?: NpsResultadoContacto) => {
+    const resultado = forced ?? values.resultadoContacto;
     const nextValues: NpsSurveyFormValues = {
       ...values,
-      resultadoContacto: forced ?? values.resultadoContacto,
+      resultadoContacto: resultado,
       observacionCierre:
-        (forced ?? values.resultadoContacto) === 'no_contesta'
-          ? values.observacionCierre.trim() || 'Cliente no contesta'
-          : values.observacionCierre.trim() || 'Encuestado',
+        values.observacionCierre.trim() || observacionDefaultPorResultado(resultado),
       encargadoArea: values.encargadoArea || NPS_ENCARGADO_AREA,
     };
 
@@ -361,8 +373,11 @@ export function EncuestaNpsWizard({
 
     try {
       const result = await submit.mutateAsync(payload);
-      if (isNoContesta(nextValues)) {
-        toast.success(`Registrado · ID ${result.formsId} · Cliente no contesta (sin correo)`);
+      if (isSinCuestionarioNps(nextValues)) {
+        toast.success(
+          result.message ??
+            `Registrado · ID ${result.formsId} · ${observacionDefaultPorResultado(resultado)} (sin correo)`
+        );
       } else {
         toast.success(
           `Encuesta registrada · ID ${result.formsId} · NPS ${result.nps ?? '—'} · Encuestado`
@@ -434,12 +449,12 @@ export function EncuestaNpsWizard({
               selectedId={oportunidadId}
               onSelect={selectDisponible}
               onStartEncuestado={goNext}
-              onRegisterNoContesta={() => {
+              onRegisterSinCuestionario={(resultado) => {
                 if (!oportunidadId) {
                   toast.error('Seleccione primero una encuesta disponible.');
                   return;
                 }
-                void handleSubmit('no_contesta');
+                void handleSubmit(resultado);
               }}
               submitting={submit.isPending}
             />
@@ -488,8 +503,8 @@ export function EncuestaNpsWizard({
               onClick={() => void handleSubmit()}
             >
               {submit.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {values.resultadoContacto === 'no_contesta'
-                ? 'Registrar no contesta'
+              {isSinCuestionarioNps(values)
+                ? 'Guardar sin correo'
                 : 'Enviar encuesta'}
             </Button>
           ) : isIntro ? null : (
@@ -559,13 +574,19 @@ function GuiaContactoHeader({
   );
 }
 
+function estadoDisponibleLabel(estado: string): string {
+  if (estado === 'no_contesta') return 'No atiende (reintento)';
+  if (estado === 'disponible') return 'Disponible';
+  return estado;
+}
+
 function IntroStep({
   disponibles,
   loadingDisponibles,
   selectedId,
   onSelect,
   onStartEncuestado,
-  onRegisterNoContesta,
+  onRegisterSinCuestionario,
   submitting,
 }: Readonly<{
   disponibles: EncuestaOportunidad[];
@@ -573,15 +594,15 @@ function IntroStep({
   selectedId: string | null;
   onSelect: (id: string) => void;
   onStartEncuestado: () => void;
-  onRegisterNoContesta: () => void;
+  onRegisterSinCuestionario: (resultado: NpsResultadoContacto) => void;
   submitting: boolean;
 }>) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground leading-relaxed">
-        Elija una encuesta disponible, confirme los datos en el encabezado y registre el resultado
-        del llamado. Si el cliente responde, diligencie el cuestionario; si no contesta, regístrelo
-        sin enviar correo.
+        Elija una encuesta <strong>disponible</strong> o una en la que el cliente{' '}
+        <strong>no atendió el teléfono</strong> (para reintentar). Confirme los datos en el
+        encabezado y registre el resultado del llamado.
       </p>
 
       <FieldBlock label="Encuesta disponible *">
@@ -593,25 +614,30 @@ function IntroStep({
           <SelectTrigger>
             <SelectValue
               placeholder={
-                loadingDisponibles ? 'Cargando…' : 'Seleccione OTT / cliente disponible'
+                loadingDisponibles
+                  ? 'Cargando…'
+                  : 'Seleccione OTT / cliente (disponible o reintento)'
               }
             />
           </SelectTrigger>
           <SelectContent className="max-h-72">
             {disponibles.length === 0 ? (
               <SelectItem value="__empty" disabled>
-                No hay oportunidades disponibles
+                No hay oportunidades disponibles ni pendientes de reintento
               </SelectItem>
             ) : (
               disponibles.map((opp) => (
                 <SelectItem key={opp.id} value={opp.id}>
-                  {opp.ott} · {opp.cliente}
+                  [{estadoDisponibleLabel(opp.estado)}] {opp.ott} · {opp.cliente}
                   {opp.sede ? ` · ${opp.sede}` : ''}
                 </SelectItem>
               ))
             )}
           </SelectContent>
         </Select>
+        <p className="text-[11px] text-muted-foreground">
+          Incluye disponibles y «no atiende el teléfono» para volver a llamar si lo desea.
+        </p>
       </FieldBlock>
 
       <div className="rounded-lg border border-[#7c3aed]/20 bg-[#7c3aed]/5 p-3 text-xs text-muted-foreground">
@@ -632,17 +658,27 @@ function IntroStep({
           disabled={!selectedId || submitting}
           onClick={onStartEncuestado}
         >
-          Cliente contestó · Empezar encuesta
+          1. Cliente contestó · Empezar encuesta
         </Button>
         <Button
           type="button"
           variant="outline"
           className="w-full border-amber-300 text-amber-800 hover:bg-amber-50"
           disabled={!selectedId || submitting}
-          onClick={onRegisterNoContesta}
+          onClick={() => onRegisterSinCuestionario('no_contesta')}
         >
           {submitting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
-          Registrar: Cliente no contesta
+          2. Cliente no contesta (no atiende el teléfono)
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full border-slate-300 text-slate-700 hover:bg-slate-50"
+          disabled={!selectedId || submitting}
+          onClick={() => onRegisterSinCuestionario('no_quiere_responder')}
+        >
+          {submitting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+          3. Cliente no quiere responder la encuesta
         </Button>
       </div>
     </div>
@@ -669,13 +705,13 @@ function CierreStep({
       <FieldBlock label="Observación *">
         <RadioGroup
           value={values.resultadoContacto}
-          onValueChange={(v) =>
+          onValueChange={(v) => {
+            const resultado = v as NpsResultadoContacto;
             patch({
-              resultadoContacto: v as NpsResultadoContacto,
-              observacionCierre:
-                v === 'no_contesta' ? 'Cliente no contesta' : 'Encuestado',
-            })
-          }
+              resultadoContacto: resultado,
+              observacionCierre: observacionDefaultPorResultado(resultado),
+            });
+          }}
           className="space-y-2"
         >
           {NPS_RESULTADO_OPTIONS.map((opt) => (
@@ -702,11 +738,7 @@ function CierreStep({
           rows={2}
           value={values.observacionCierre}
           onChange={(e) => patch({ observacionCierre: e.target.value })}
-          placeholder={
-            values.resultadoContacto === 'no_contesta'
-              ? 'Cliente no contesta'
-              : 'Encuestado'
-          }
+          placeholder={observacionDefaultPorResultado(values.resultadoContacto) || 'Observación'}
         />
       </FieldBlock>
       <Button
@@ -716,9 +748,7 @@ function CierreStep({
         onClick={onSubmit}
       >
         {submitting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
-        {values.resultadoContacto === 'no_contesta'
-          ? 'Guardar sin correo'
-          : 'Enviar encuesta y correo'}
+        {isSinCuestionarioNps(values) ? 'Guardar sin correo' : 'Enviar encuesta y correo'}
       </Button>
     </div>
   );
