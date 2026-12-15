@@ -440,9 +440,9 @@ export interface EncuestaRealizada {
 /** Horizonte de proyección del módulo Insumos (abastecimiento). */
 export type InsumosPeriodPreset = 'mes' | 'bimestre' | 'semestre' | 'anio' | 'custom';
 
-export type InsumosCategoriaFiltro = 'all' | 'fluidos' | 'repuestos' | 'consumibles';
+export type InsumosCategoriaFiltro = 'all' | 'fluidos' | 'repuestos';
 
-export type InsumosCategoriaLinea = 'Fluido' | 'Consumible' | 'Repuesto';
+export type InsumosCategoriaLinea = 'Fluido' | 'Repuesto';
 
 export interface InsumosProjectionInput {
   periodPreset: InsumosPeriodPreset;
@@ -489,7 +489,6 @@ export interface InsumosMonthSummary {
   monthKey: string;
   monthLabel: string;
   fluidosQty: number;
-  consumiblesQty: number;
   repuestosQty: number;
   lineas: number;
   maquinas: number;

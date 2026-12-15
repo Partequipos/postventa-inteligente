@@ -20,7 +20,6 @@ import {
   Download,
   Filter,
   Loader2,
-  Package,
   Play,
   RotateCcw,
   Truck,
@@ -68,13 +67,20 @@ const PERIOD_OPTIONS: Array<{ value: InsumosPeriodPreset; label: string }> = [
 ];
 
 const CATEGORIA_OPTIONS: Array<{ value: InsumosCategoriaFiltro; label: string }> = [
-  { value: 'all', label: 'Todos (fluidos, consumibles y repuestos)' },
+  { value: 'all', label: 'Fluidos y repuestos' },
   { value: 'fluidos', label: 'Solo fluidos' },
-  { value: 'consumibles', label: 'Solo consumibles' },
   { value: 'repuestos', label: 'Solo repuestos' },
 ];
 
-const PIE_COLORS = ['#0f766e', '#b45309', '#1d4ed8'];
+const PIE_COLORS = ['#0f766e', '#1d4ed8'];
+
+type InsumoChartRow = {
+  label: string;
+  item: string;
+  ref: string;
+  qty: number;
+  unidad: string;
+};
 
 function currentMonthValue(): string {
   const now = new Date();
@@ -92,6 +98,18 @@ function formatDateShort(value?: string | null): string {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
   return d.toLocaleDateString('es-CO');
+}
+
+/** Misma información que la tabla: componente + referencia genuina. */
+function chartLabel(item: string, ref: string): string {
+  const desc = (item || '').trim() || 'Sin descripción';
+  const referencia = (ref || '').trim() || '—';
+  const shortDesc = desc.length > 42 ? `${desc.slice(0, 40)}…` : desc;
+  return `${shortDesc} · ${referencia}`;
+}
+
+function chartHeight(rows: number): number {
+  return Math.max(220, Math.min(720, 28 * Math.max(rows, 1) + 48));
 }
 
 export default function InsumosPage() {
@@ -115,13 +133,13 @@ export default function InsumosPage() {
   const totals = useMemo(() => {
     if (!result) return null;
     const fluidos = result.byMonth.reduce((s, m) => s + m.fluidosQty, 0);
-    const consumibles = result.byMonth.reduce((s, m) => s + m.consumiblesQty, 0);
     const repuestos = result.byMonth.reduce((s, m) => s + m.repuestosQty, 0);
     return {
       fluidos,
-      consumibles,
       repuestos,
       lineas: result.lines.length,
+      fluidosLineas: result.lines.filter((l) => l.categoria === 'Fluido').length,
+      repuestosLineas: result.lines.filter((l) => l.categoria === 'Repuesto').length,
       maquinas: result.machinesImpacted.length,
     };
   }, [result]);
@@ -130,30 +148,38 @@ export default function InsumosPage() {
     if (!totals) return [];
     return [
       { name: 'Fluidos', value: totals.fluidos },
-      { name: 'Consumibles', value: totals.consumibles },
       { name: 'Repuestos', value: totals.repuestos },
     ].filter((d) => d.value > 0);
   }, [totals]);
 
-  const topRefs = useMemo(() => {
-    if (!result) return [];
-    const map = new Map<string, { ref: string; item: string; qty: number; cat: string }>();
-    for (const line of result.lines) {
-      const key = `${line.categoria}|${line.referenciaGenuina}|${line.item}`;
-      const prev = map.get(key);
-      if (prev) prev.qty += line.cantidad;
-      else {
-        map.set(key, {
-          ref: line.referenciaGenuina,
-          item: line.item,
-          qty: line.cantidad,
-          cat: line.categoria,
-        });
+  const { fluidosChart, repuestosChart } = useMemo(() => {
+    if (!result) return { fluidosChart: [] as InsumoChartRow[], repuestosChart: [] as InsumoChartRow[] };
+
+    const aggregate = (categoria: 'Fluido' | 'Repuesto'): InsumoChartRow[] => {
+      const map = new Map<string, InsumoChartRow>();
+      for (const line of result.lines) {
+        if (line.categoria !== categoria) continue;
+        const key = `${line.item}|${line.referenciaGenuina}|${line.unidad}`;
+        const prev = map.get(key);
+        if (prev) {
+          prev.qty += line.cantidad;
+        } else {
+          map.set(key, {
+            item: line.item,
+            ref: line.referenciaGenuina,
+            unidad: line.unidad,
+            qty: line.cantidad,
+            label: chartLabel(line.item, line.referenciaGenuina),
+          });
+        }
       }
-    }
-    return Array.from(map.values())
-      .sort((a, b) => b.qty - a.qty)
-      .slice(0, 12);
+      return Array.from(map.values()).sort((a, b) => b.qty - a.qty);
+    };
+
+    return {
+      fluidosChart: aggregate('Fluido'),
+      repuestosChart: aggregate('Repuesto'),
+    };
   }, [result]);
 
   const resetFilters = () => {
@@ -216,9 +242,9 @@ export default function InsumosPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">Insumos</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-          Proyección de fluidos y repuestos para abastecimiento comercial, con base en la flota
-          actual de telemetría, temparios de mantenimiento y las mismas frecuencias de la
-          Calculadora. Vista mes a mes según horómetro y promedio de horas/día.
+          Proyección de fluidos y repuestos para abastecimiento comercial (sin consumibles), con
+          base en telemetría, temparios y las frecuencias de la Calculadora. Vista mes a mes
+          según horómetro y promedio de horas/día.
         </p>
       </div>
 
@@ -388,7 +414,7 @@ export default function InsumosPage() {
 
       {result && totals ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <KpiCard
               icon={Truck}
               label="Máquinas impactadas"
@@ -399,18 +425,14 @@ export default function InsumosPage() {
               icon={Droplets}
               label="Fluidos (cant.)"
               value={formatQty(totals.fluidos)}
+              hint={`${totals.fluidosLineas} líneas · descripción + ref. en gráfica`}
               tone="teal"
-            />
-            <KpiCard
-              icon={Package}
-              label="Consumibles (cant.)"
-              value={formatQty(totals.consumibles)}
-              tone="amber"
             />
             <KpiCard
               icon={Wrench}
               label="Repuestos (cant.)"
               value={formatQty(totals.repuestos)}
+              hint={`${totals.repuestosLineas} líneas · descripción + ref. en gráfica`}
               tone="blue"
             />
             <KpiCard icon={Filter} label="Líneas proyectadas" value={String(totals.lineas)} />
@@ -424,7 +446,7 @@ export default function InsumosPage() {
             >
               <h2 className="text-sm font-semibold">Proyección mes a mes</h2>
               <p className="mt-0.5 mb-3 text-xs text-muted-foreground">
-                Cantidades independientes de fluidos, consumibles y repuestos.
+                Cantidades independientes de fluidos y repuestos.
               </p>
               <div className="h-72 w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -438,12 +460,6 @@ export default function InsumosPage() {
                     />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
                     <Bar dataKey="fluidosQty" name="Fluidos" fill="#0f766e" radius={[2, 2, 0, 0]} />
-                    <Bar
-                      dataKey="consumiblesQty"
-                      name="Consumibles"
-                      fill="#b45309"
-                      radius={[2, 2, 0, 0]}
-                    />
                     <Bar
                       dataKey="repuestosQty"
                       name="Repuestos"
@@ -493,35 +509,26 @@ export default function InsumosPage() {
             </SectionFrame>
           </div>
 
-          <SectionFrame variant="costs" chipLabel="Top refs" className="px-5 py-4 shadow-sm">
-            <h2 className="text-sm font-semibold">Principales referencias</h2>
-            <p className="mt-0.5 mb-3 text-xs text-muted-foreground">
-              Mayores cantidades agregadas (referencia genuina + componente).
-            </p>
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={topRefs}
-                  layout="vertical"
-                  margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-                  <XAxis type="number" tick={{ fontSize: 11 }} />
-                  <YAxis type="category" dataKey="ref" width={120} tick={{ fontSize: 10 }} />
-                  <Tooltip
-                    formatter={(value: number | string) => formatQty(Number(value))}
-                    labelFormatter={(_, payload) => {
-                      const row = payload?.[0]?.payload as
-                        | { item?: string; cat?: string }
-                        | undefined;
-                      return row ? `${row.cat}: ${row.item}` : '';
-                    }}
-                  />
-                  <Bar dataKey="qty" name="Cantidad" fill="#cf1b22" radius={[0, 2, 2, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </SectionFrame>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <SectionFrame variant="costs" chipLabel="Fluidos" className="px-5 py-4 shadow-sm">
+              <h2 className="text-sm font-semibold">Fluidos — descripción y referencia</h2>
+              <p className="mt-0.5 mb-3 text-xs text-muted-foreground">
+                Todos los fluidos del horizonte (componente · ref. genuina), como en la tabla.
+              </p>
+              <InsumoDetalleChart rows={fluidosChart} barColor="#0f766e" emptyLabel="Sin fluidos" />
+            </SectionFrame>
+            <SectionFrame variant="equipment" chipLabel="Repuestos" className="px-5 py-4 shadow-sm">
+              <h2 className="text-sm font-semibold">Repuestos — descripción y referencia</h2>
+              <p className="mt-0.5 mb-3 text-xs text-muted-foreground">
+                Todos los repuestos del horizonte (componente · ref. genuina), como en la tabla.
+              </p>
+              <InsumoDetalleChart
+                rows={repuestosChart}
+                barColor="#1d4ed8"
+                emptyLabel="Sin repuestos"
+              />
+            </SectionFrame>
+          </div>
 
           <Tabs defaultValue="insumos">
             <TabsList>
@@ -673,7 +680,6 @@ export default function InsumosPage() {
                       <TableRow>
                         <TableHead>Mes</TableHead>
                         <TableHead className="text-right">Fluidos</TableHead>
-                        <TableHead className="text-right">Consumibles</TableHead>
                         <TableHead className="text-right">Repuestos</TableHead>
                         <TableHead className="text-right">Líneas</TableHead>
                         <TableHead className="text-right">Máquinas</TableHead>
@@ -685,9 +691,6 @@ export default function InsumosPage() {
                           <TableCell className="text-xs font-medium">{m.monthLabel}</TableCell>
                           <TableCell className="text-xs text-right tabular-nums">
                             {formatQty(m.fluidosQty)}
-                          </TableCell>
-                          <TableCell className="text-xs text-right tabular-nums">
-                            {formatQty(m.consumiblesQty)}
                           </TableCell>
                           <TableCell className="text-xs text-right tabular-nums">
                             {formatQty(m.repuestosQty)}
@@ -736,13 +739,62 @@ function formatAplicaciones(line: {
 function CategoriaBadge({ cat }: Readonly<{ cat: string }>) {
   const map: Record<string, string> = {
     Fluido: 'bg-teal-50 text-teal-800 border-teal-200',
-    Consumible: 'bg-amber-50 text-amber-800 border-amber-200',
     Repuesto: 'bg-blue-50 text-blue-800 border-blue-200',
   };
   return (
     <Badge variant="outline" className={cn('text-[10px]', map[cat] ?? '')}>
       {cat}
     </Badge>
+  );
+}
+
+function InsumoDetalleChart({
+  rows,
+  barColor,
+  emptyLabel,
+}: Readonly<{
+  rows: InsumoChartRow[];
+  barColor: string;
+  emptyLabel: string;
+}>) {
+  if (rows.length === 0) {
+    return <p className="text-sm text-muted-foreground py-8 text-center">{emptyLabel}</p>;
+  }
+  return (
+    <div className="w-full overflow-auto max-h-[28rem]">
+      <div style={{ height: chartHeight(rows.length), minWidth: 280 }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart
+            data={rows}
+            layout="vertical"
+            margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
+          >
+            <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+            <XAxis type="number" tick={{ fontSize: 11 }} />
+            <YAxis
+              type="category"
+              dataKey="label"
+              width={200}
+              tick={{ fontSize: 9 }}
+              interval={0}
+            />
+            <Tooltip
+              formatter={(value: number | string, _name, item) => {
+                const row = item?.payload as InsumoChartRow | undefined;
+                const und = row?.unidad ? ` ${row.unidad}` : '';
+                return [`${formatQty(Number(value))}${und}`, 'Cantidad'];
+              }}
+              labelFormatter={(_, payload) => {
+                const row = payload?.[0]?.payload as InsumoChartRow | undefined;
+                if (!row) return '';
+                return `${row.item} · Ref. ${row.ref}`;
+              }}
+            />
+            <Bar dataKey="qty" name="Cantidad" fill={barColor} radius={[0, 2, 2, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
   );
 }
 
@@ -757,11 +809,10 @@ function KpiCard({
   label: string;
   value: string;
   hint?: string;
-  tone?: 'teal' | 'amber' | 'blue';
+  tone?: 'teal' | 'blue';
 }>) {
   const toneClassByKey: Record<string, string> = {
     teal: 'text-teal-700',
-    amber: 'text-amber-700',
     blue: 'text-blue-700',
   };
   const toneClass = (tone && toneClassByKey[tone]) || 'text-foreground';

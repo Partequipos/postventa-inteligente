@@ -27,7 +27,6 @@ const LINE_HEADERS = [
 const MONTH_HEADERS = [
   'Mes',
   'Fluidos (cant.)',
-  'Consumibles (cant.)',
   'Repuestos (cant.)',
   'Líneas',
   'Máquinas',
@@ -87,7 +86,6 @@ export async function downloadInsumosProjectionExcel(
     ...result.byMonth.map((m) => [
       m.monthLabel,
       m.fluidosQty,
-      m.consumiblesQty,
       m.repuestosQty,
       m.lineas,
       m.maquinas,

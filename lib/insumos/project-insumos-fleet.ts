@@ -13,11 +13,7 @@ import type {
   TemparioMantenimiento,
 } from '@/types/database';
 import { esPaquetePrimeras } from '@/lib/maintenance-frequency';
-import {
-  isConsumableOnlyRow,
-  isFluidoRow,
-  isPartOnlyRow,
-} from '@/lib/calculadora/tempario-classify';
+import { isFluidoRow, isPartOnlyRow } from '@/lib/calculadora/tempario-classify';
 import { matchesMarcaModelo } from '@/lib/calculadora/build-quote';
 import {
   countIntervalFrequenciesInRange,
@@ -129,7 +125,6 @@ function rowEsPrimeras(t: TemparioMantenimiento): boolean {
 
 function lineCategoria(t: TemparioMantenimiento): InsumosCategoriaLinea | null {
   if (isFluidoRow(t)) return 'Fluido';
-  if (isConsumableOnlyRow(t)) return 'Consumible';
   if (isPartOnlyRow(t)) return 'Repuesto';
   return null;
 }
@@ -140,7 +135,6 @@ function matchesCategoriaFiltro(
 ): boolean {
   if (filtro === 'all') return true;
   if (filtro === 'fluidos') return categoria === 'Fluido';
-  if (filtro === 'consumibles') return categoria === 'Consumible';
   if (filtro === 'repuestos') return categoria === 'Repuesto';
   return true;
 }
@@ -208,8 +202,8 @@ function mergeAplicacion(
 }
 
 /**
- * Proyecta fluidos / consumibles / repuestos mes a mes a partir de la flota de
- * telemetría y temparios (mismas frecuencias que Calculadora / Proyector Mttos).
+ * Proyecta fluidos y repuestos mes a mes a partir de la flota de telemetría y
+ * temparios (mismas frecuencias que Calculadora / Proyector Mttos).
  */
 export function projectInsumosFleet(
   input: InsumosProjectionInput,
@@ -353,11 +347,9 @@ export function projectInsumosFleet(
     const monthLines = lines.filter((l) => l.monthKey === month.key);
     const series = new Set<string>();
     let fluidosQty = 0;
-    let consumiblesQty = 0;
     let repuestosQty = 0;
     for (const line of monthLines) {
       if (line.categoria === 'Fluido') fluidosQty += line.cantidad;
-      else if (line.categoria === 'Consumible') consumiblesQty += line.cantidad;
       else repuestosQty += line.cantidad;
       for (const app of line.aplicaciones) series.add(app.serie);
     }
@@ -365,7 +357,6 @@ export function projectInsumosFleet(
       monthKey: month.key,
       monthLabel: month.label,
       fluidosQty: roundQty(fluidosQty),
-      consumiblesQty: roundQty(consumiblesQty),
       repuestosQty: roundQty(repuestosQty),
       lineas: monthLines.length,
       maquinas: series.size,
