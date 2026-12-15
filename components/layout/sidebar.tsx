@@ -13,6 +13,7 @@ import {
   Cog,
   Layers,
   ClipboardList,
+  Droplets,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -40,6 +41,7 @@ const navItems: {
   { label: 'Panel Principal', href: '/dashboard', icon: LayoutDashboard },
   { label: 'Calculadora', href: '/calculator', icon: Calculator },
   { label: 'Proyector Mttos', href: '/proyecto-mttos', icon: Layers },
+  { label: 'Insumos', href: '/insumos', icon: Droplets },
   { label: 'Mantenimiento Proyectado', href: '/projected-maintenance', icon: Calendar },
   { label: 'LCC', href: '/lcc', icon: Cog },
   { label: 'Encuestas', href: '/encuestas', icon: ClipboardList },

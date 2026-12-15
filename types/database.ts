@@ -436,3 +436,73 @@ export interface EncuestaRealizada {
   created_at?: string | null;
   updated_at?: string | null;
 }
+
+/** Horizonte de proyección del módulo Insumos (abastecimiento). */
+export type InsumosPeriodPreset = 'mes' | 'bimestre' | 'semestre' | 'anio' | 'custom';
+
+export type InsumosCategoriaFiltro = 'all' | 'fluidos' | 'repuestos' | 'consumibles';
+
+export type InsumosCategoriaLinea = 'Fluido' | 'Consumible' | 'Repuesto';
+
+export interface InsumosProjectionInput {
+  periodPreset: InsumosPeriodPreset;
+  /** Meses a proyectar cuando periodPreset = custom (1–36). */
+  customMonths?: number;
+  /** YYYY-MM; por defecto mes calendario actual. */
+  startMonth?: string;
+  marca?: string;
+  modelo?: string;
+  categoria?: InsumosCategoriaFiltro;
+  referenciaGenuina?: string;
+}
+
+export interface InsumosMachineAplicacion {
+  serie: string;
+  cliente: string;
+  sede: string;
+  ciudad: string;
+  horometroActual: number;
+  horometroProyectadoInicio: number;
+  horometroProyectadoFin: number;
+  promedioHDia: number;
+  fechaPrimerMtto: string | null;
+  tipoMtto: number | null;
+  marca: string;
+  modelo: string;
+}
+
+export interface InsumosLineProjection {
+  monthKey: string;
+  monthLabel: string;
+  categoria: InsumosCategoriaLinea;
+  item: string;
+  referenciaGenuina: string;
+  unidad: string;
+  cantidad: number;
+  frecuenciaHoras: number;
+  marca: string;
+  modelo: string;
+  aplicaciones: InsumosMachineAplicacion[];
+}
+
+export interface InsumosMonthSummary {
+  monthKey: string;
+  monthLabel: string;
+  fluidosQty: number;
+  consumiblesQty: number;
+  repuestosQty: number;
+  lineas: number;
+  maquinas: number;
+}
+
+export interface InsumosProjectionResult {
+  generatedAt: string;
+  startMonth: string;
+  monthsProjected: number;
+  machinesConsidered: number;
+  machinesWithTempario: number;
+  lines: InsumosLineProjection[];
+  byMonth: InsumosMonthSummary[];
+  /** Máquinas de telemetría que disparan al menos un insumo en el horizonte. */
+  machinesImpacted: InsumosMachineAplicacion[];
+}

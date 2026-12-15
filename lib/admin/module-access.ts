@@ -16,6 +16,7 @@ export const MODULE_PATHS: Record<string, string> = {
   'Panel Principal': '/dashboard',
   Calculadora: '/calculator',
   'Proyector Mttos': '/proyecto-mttos',
+  Insumos: '/insumos',
   'Mantenimiento Proyectado': '/projected-maintenance',
   LCC: '/lcc',
   Encuestas: '/encuestas',
