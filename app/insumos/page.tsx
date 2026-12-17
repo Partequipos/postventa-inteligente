@@ -3,25 +3,28 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
+  Area,
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
+  ComposedChart,
   Legend,
-  Pie,
-  PieChart,
+  Line,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
 import {
+  Activity,
   Droplets,
   Download,
   Filter,
   Loader2,
   Play,
   RotateCcw,
+  TrendingUp,
   Truck,
   Wrench,
 } from 'lucide-react';
@@ -49,6 +52,14 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useCalculadoraMarcas, useCalculadoraModelos } from '@/hooks/use-calculadora';
 import { useCalculateInsumosProjection } from '@/hooks/use-insumos';
+import {
+  buildInsumosInsights,
+  buildInsumosPareto,
+  buildInsumosTrend,
+  buildQtyByCliente,
+  buildQtyByFrecuencia,
+  buildQtyByMarca,
+} from '@/lib/insumos/insumos-analytics';
 import { downloadInsumosProjectionExcel } from '@/lib/insumos/insumos-excel';
 import { formatMonthKey, monthsForPreset } from '@/lib/insumos/project-insumos-fleet';
 import type {
@@ -72,7 +83,9 @@ const CATEGORIA_OPTIONS: Array<{ value: InsumosCategoriaFiltro; label: string }>
   { value: 'repuestos', label: 'Solo repuestos' },
 ];
 
-const PIE_COLORS = ['#0f766e', '#1d4ed8'];
+const PARETO_BAR = '#cf1b22';
+const PARETO_LINE = '#0f766e';
+const MARCA_COLORS = ['#0f766e', '#1d4ed8', '#b45309', '#7c3aed', '#be123c', '#0369a1'];
 
 type InsumoChartRow = {
   label: string;
@@ -91,6 +104,16 @@ function formatQty(n: number): string {
   return new Intl.NumberFormat('es-CO', {
     maximumFractionDigits: 2,
   }).format(n);
+}
+
+function formatPct(n: number): string {
+  return `${formatQty(n)}%`;
+}
+
+function trendLabelEs(label: 'alcista' | 'estable' | 'bajista'): string {
+  if (label === 'alcista') return 'Alcista';
+  if (label === 'bajista') return 'Bajista';
+  return 'Estable';
 }
 
 function formatDateShort(value?: string | null): string {
@@ -144,13 +167,17 @@ export default function InsumosPage() {
     };
   }, [result]);
 
-  const pieData = useMemo(() => {
-    if (!totals) return [];
-    return [
-      { name: 'Fluidos', value: totals.fluidos },
-      { name: 'Repuestos', value: totals.repuestos },
-    ].filter((d) => d.value > 0);
-  }, [totals]);
+  const analytics = useMemo(() => {
+    if (!result) return null;
+    return {
+      trend: buildInsumosTrend(result.byMonth),
+      pareto: buildInsumosPareto(result.lines, 20),
+      byMarca: buildQtyByMarca(result.lines),
+      byCliente: buildQtyByCliente(result),
+      byFreq: buildQtyByFrecuencia(result.lines),
+      insights: buildInsumosInsights(result),
+    };
+  }, [result]);
 
   const { fluidosChart, repuestosChart } = useMemo(() => {
     if (!result) return { fluidosChart: [] as InsumoChartRow[], repuestosChart: [] as InsumoChartRow[] };
@@ -412,97 +439,321 @@ export default function InsumosPage() {
         </div>
       </SectionFrame>
 
-      {result && totals ? (
+      {result && totals && analytics ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
             <KpiCard
               icon={Truck}
-              label="Máquinas impactadas"
+              label="Máquinas"
               value={String(totals.maquinas)}
-              hint={`${result.machinesConsidered} en filtro · ${result.machinesWithTempario} con tempario`}
+              hint={`${result.machinesWithTempario} con tempario`}
             />
             <KpiCard
               icon={Droplets}
-              label="Fluidos (cant.)"
+              label="Fluidos"
               value={formatQty(totals.fluidos)}
-              hint={`${totals.fluidosLineas} líneas · descripción + ref. en gráfica`}
+              hint={`${totals.fluidosLineas} líneas`}
               tone="teal"
             />
             <KpiCard
               icon={Wrench}
-              label="Repuestos (cant.)"
+              label="Repuestos"
               value={formatQty(totals.repuestos)}
-              hint={`${totals.repuestosLineas} líneas · descripción + ref. en gráfica`}
+              hint={`${totals.repuestosLineas} líneas`}
               tone="blue"
             />
-            <KpiCard icon={Filter} label="Líneas proyectadas" value={String(totals.lineas)} />
+            <KpiCard
+              icon={Activity}
+              label="Pico mensual"
+              value={formatQty(analytics.insights.peakMonthQty)}
+              hint={analytics.insights.peakMonthLabel}
+            />
+            <KpiCard
+              icon={TrendingUp}
+              label="Tendencia"
+              value={trendLabelEs(analytics.insights.trendLabel)}
+              hint={`Pendiente ${formatQty(analytics.insights.slopePerMonth)}/mes`}
+            />
+            <KpiCard
+              icon={Filter}
+              label="CV mensual"
+              value={formatPct(analytics.insights.coefVariacion * 100)}
+              hint="Variabilidad de demanda"
+            />
+            <KpiCard
+              icon={Filter}
+              label="Pareto 20%"
+              value={formatPct(analytics.insights.topQuintileSharePct)}
+              hint="Demanda en top 20% refs"
+            />
+            <KpiCard
+              icon={Filter}
+              label="Refs críticas"
+              value={`${analytics.insights.criticalRefCount}/${analytics.insights.totalRefCount}`}
+              hint="Cubren ~80% de la demanda"
+            />
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-5">
-            <SectionFrame
-              variant="equipment"
-              chipLabel="Mensual"
-              className="lg:col-span-3 px-5 py-4 shadow-sm"
-            >
-              <h2 className="text-sm font-semibold">Proyección mes a mes</h2>
+          <SectionFrame variant="equipment" chipLabel="Tendencia" className="px-5 py-4 shadow-sm">
+            <h2 className="text-sm font-semibold">Demanda proyectada y señal de abastecimiento</h2>
+            <p className="mt-0.5 mb-3 text-xs text-muted-foreground">
+              Barras de fluidos/repuestos, media del horizonte, media móvil 3 meses y acumulado
+              (plan de pedido).
+            </p>
+            <div className="h-80 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart
+                  data={analytics.trend}
+                  margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+                  <XAxis dataKey="monthLabel" tick={{ fontSize: 11 }} />
+                  <YAxis yAxisId="qty" tick={{ fontSize: 11 }} />
+                  <YAxis
+                    yAxisId="acc"
+                    orientation="right"
+                    tick={{ fontSize: 10 }}
+                    hide={analytics.trend.length < 2}
+                  />
+                  <Tooltip
+                    formatter={(value: number | string, name: string) => [
+                      formatQty(Number(value)),
+                      name,
+                    ]}
+                    contentStyle={{ fontSize: 12 }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Bar
+                    yAxisId="qty"
+                    dataKey="fluidosQty"
+                    name="Fluidos"
+                    fill="#0f766e"
+                    radius={[2, 2, 0, 0]}
+                    stackId="cat"
+                  />
+                  <Bar
+                    yAxisId="qty"
+                    dataKey="repuestosQty"
+                    name="Repuestos"
+                    fill="#1d4ed8"
+                    radius={[2, 2, 0, 0]}
+                    stackId="cat"
+                  />
+                  <Line
+                    yAxisId="qty"
+                    type="monotone"
+                    dataKey="mediaHorizonte"
+                    name="Media horizonte"
+                    stroke="#64748b"
+                    strokeDasharray="4 4"
+                    dot={false}
+                    strokeWidth={2}
+                  />
+                  <Line
+                    yAxisId="qty"
+                    type="monotone"
+                    dataKey="mediaMovil3"
+                    name="Media móvil 3m"
+                    stroke="#b45309"
+                    dot={false}
+                    strokeWidth={2}
+                  />
+                  <Area
+                    yAxisId="acc"
+                    type="monotone"
+                    dataKey="acumulado"
+                    name="Acumulado"
+                    fill="#cf1b22"
+                    fillOpacity={0.08}
+                    stroke="#cf1b22"
+                    strokeWidth={1.5}
+                  />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              Meses sobre la media: {analytics.insights.monthsAboveAverage} · Concentración HHI
+              refs: {formatPct(analytics.insights.hhiNormalized * 100)} (0% disperso · 100%
+              concentrado)
+            </p>
+          </SectionFrame>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <SectionFrame variant="costs" chipLabel="Pareto" className="px-5 py-4 shadow-sm">
+              <h2 className="text-sm font-semibold">Pareto de referencias (80/20)</h2>
               <p className="mt-0.5 mb-3 text-xs text-muted-foreground">
-                Cantidades independientes de fluidos y repuestos.
+                Priorice pedidos: barras = cantidad; línea = % acumulado. Destaca el núcleo que
+                concentra ~80% de la demanda.
               </p>
-              <div className="h-72 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={result.byMonth} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-                    <XAxis dataKey="monthLabel" tick={{ fontSize: 11 }} />
-                    <YAxis tick={{ fontSize: 11 }} />
-                    <Tooltip
-                      formatter={(value: number | string) => formatQty(Number(value))}
-                      contentStyle={{ fontSize: 12 }}
-                    />
-                    <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="fluidosQty" name="Fluidos" fill="#0f766e" radius={[2, 2, 0, 0]} />
-                    <Bar
-                      dataKey="repuestosQty"
-                      name="Repuestos"
-                      fill="#1d4ed8"
-                      radius={[2, 2, 0, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
+              <div className="w-full overflow-auto max-h-[28rem]">
+                <div style={{ height: chartHeight(analytics.pareto.length), minWidth: 320 }}>
+                  {analytics.pareto.length === 0 ? (
+                    <p className="text-sm text-muted-foreground py-8 text-center">Sin datos</p>
+                  ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <ComposedChart
+                        data={analytics.pareto}
+                        layout="vertical"
+                        margin={{ top: 4, right: 24, left: 8, bottom: 4 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+                        <XAxis type="number" xAxisId="qty" tick={{ fontSize: 10 }} />
+                        <XAxis
+                          type="number"
+                          xAxisId="pct"
+                          orientation="top"
+                          domain={[0, 100]}
+                          tick={{ fontSize: 10 }}
+                          unit="%"
+                        />
+                        <YAxis
+                          type="category"
+                          dataKey="label"
+                          width={168}
+                          tick={{ fontSize: 9 }}
+                          interval={0}
+                        />
+                        <Tooltip
+                          formatter={(value: number | string, name: string) => {
+                            if (name.includes('%')) return [`${formatQty(Number(value))}%`, name];
+                            return [formatQty(Number(value)), name];
+                          }}
+                          labelFormatter={(_, payload) => {
+                            const row = payload?.[0]?.payload as
+                              | { item?: string; ref?: string; categoria?: string }
+                              | undefined;
+                            if (!row) return '';
+                            return `${row.categoria}: ${row.item} · ${row.ref}`;
+                          }}
+                        />
+                        <Legend wrapperStyle={{ fontSize: 11 }} />
+                        <Bar
+                          xAxisId="qty"
+                          dataKey="qty"
+                          name="Cantidad"
+                          radius={[0, 2, 2, 0]}
+                        >
+                          {analytics.pareto.map((row) => (
+                            <Cell
+                              key={`${row.rank}-${row.ref}`}
+                              fill={row.isCritical ? PARETO_BAR : '#94a3b8'}
+                            />
+                          ))}
+                        </Bar>
+                        <Line
+                          xAxisId="pct"
+                          type="monotone"
+                          dataKey="cumulativePct"
+                          name="% acumulado"
+                          stroke={PARETO_LINE}
+                          strokeWidth={2}
+                          dot={{ r: 2 }}
+                        />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
               </div>
             </SectionFrame>
 
-            <SectionFrame
-              variant="catalog"
-              chipLabel="Composición"
-              className="lg:col-span-2 px-5 py-4 shadow-sm"
-            >
-              <h2 className="text-sm font-semibold">Composición del horizonte</h2>
+            <SectionFrame variant="catalog" chipLabel="Clientes" className="px-5 py-4 shadow-sm">
+              <h2 className="text-sm font-semibold">Demanda atribuida por cliente</h2>
               <p className="mt-0.5 mb-3 text-xs text-muted-foreground">
-                Participación por tipo de insumo.
+                A qué clientes conviene alinear el abastecimiento (cantidad proyectada / share).
+              </p>
+              <div className="w-full overflow-auto max-h-[28rem]">
+                <div style={{ height: chartHeight(analytics.byCliente.length), minWidth: 280 }}>
+                  {analytics.byCliente.length === 0 ? (
+                    <p className="text-sm text-muted-foreground py-8 text-center">Sin clientes</p>
+                  ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={analytics.byCliente}
+                        layout="vertical"
+                        margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+                        <XAxis type="number" tick={{ fontSize: 11 }} />
+                        <YAxis
+                          type="category"
+                          dataKey="name"
+                          width={120}
+                          tick={{ fontSize: 10 }}
+                          interval={0}
+                        />
+                        <Tooltip
+                          formatter={(value: number | string, name: string) => {
+                            if (name === 'sharePct') return [`${formatQty(Number(value))}%`, '% demanda'];
+                            return [formatQty(Number(value)), 'Cantidad'];
+                          }}
+                          labelFormatter={(_, payload) => {
+                            const row = payload?.[0]?.payload as
+                              | { maquinas?: number; lineas?: number }
+                              | undefined;
+                            if (!row) return '';
+                            return `${row.maquinas ?? 0} máquinas · ${row.lineas ?? 0} líneas`;
+                          }}
+                        />
+                        <Bar dataKey="qty" name="Cantidad" fill="#7c3aed" radius={[0, 2, 2, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
+              </div>
+            </SectionFrame>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <SectionFrame variant="muted" chipLabel="Marcas" className="px-5 py-4 shadow-sm">
+              <h2 className="text-sm font-semibold">Concentración por marca</h2>
+              <p className="mt-0.5 mb-3 text-xs text-muted-foreground">
+                Dónde se concentra el volumen de insumos en la flota telemetría.
               </p>
               <div className="h-72 w-full">
-                {pieData.length === 0 ? (
-                  <p className="text-sm text-muted-foreground p-4">Sin cantidades para graficar.</p>
+                {analytics.byMarca.length === 0 ? (
+                  <p className="text-sm text-muted-foreground py-8 text-center">Sin marcas</p>
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={pieData}
-                        dataKey="value"
-                        nameKey="name"
-                        cx="50%"
-                        cy="50%"
-                        outerRadius={90}
-                        label={({ name, percent }) =>
-                          `${name} ${((percent ?? 0) * 100).toFixed(0)}%`
-                        }
-                      >
-                        {pieData.map((entry, index) => (
-                          <Cell key={entry.name} fill={PIE_COLORS[index % PIE_COLORS.length]} />
+                    <BarChart data={analytics.byMarca} margin={{ top: 8, right: 8, left: 0, bottom: 24 }}>
+                      <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+                      <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} angle={-20} textAnchor="end" height={48} />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip
+                        formatter={(value: number | string, name: string) => {
+                          if (name === 'sharePct') return [`${formatQty(Number(value))}%`, 'Share'];
+                          return [formatQty(Number(value)), 'Cantidad'];
+                        }}
+                      />
+                      <Bar dataKey="qty" name="Cantidad" radius={[2, 2, 0, 0]}>
+                        {analytics.byMarca.map((row, i) => (
+                          <Cell key={row.name} fill={MARCA_COLORS[i % MARCA_COLORS.length]} />
                         ))}
-                      </Pie>
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+            </SectionFrame>
+
+            <SectionFrame variant="filters" chipLabel="Frecuencia" className="px-5 py-4 shadow-sm">
+              <h2 className="text-sm font-semibold">Demanda por frecuencia de mtto</h2>
+              <p className="mt-0.5 mb-3 text-xs text-muted-foreground">
+                Qué intervalos (250h, 1000h, …) impulsan más fluidos vs repuestos.
+              </p>
+              <div className="h-72 w-full">
+                {analytics.byFreq.length === 0 ? (
+                  <p className="text-sm text-muted-foreground py-8 text-center">Sin frecuencias</p>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={analytics.byFreq} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+                      <XAxis dataKey="frecuencia" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} />
                       <Tooltip formatter={(value: number | string) => formatQty(Number(value))} />
-                    </PieChart>
+                      <Legend wrapperStyle={{ fontSize: 12 }} />
+                      <Bar dataKey="fluidosQty" name="Fluidos" stackId="f" fill="#0f766e" />
+                      <Bar dataKey="repuestosQty" name="Repuestos" stackId="f" fill="#1d4ed8" />
+                    </BarChart>
                   </ResponsiveContainer>
                 )}
               </div>
