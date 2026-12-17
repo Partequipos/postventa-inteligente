@@ -123,16 +123,26 @@ function formatDateShort(value?: string | null): string {
   return d.toLocaleDateString('es-CO');
 }
 
-/** Misma información que la tabla: componente + referencia genuina. */
+/** Clave estable por ítem (el eje Y usa tick personalizado de 2 líneas). */
 function chartLabel(item: string, ref: string): string {
   const desc = (item || '').trim() || 'Sin descripción';
   const referencia = (ref || '').trim() || '—';
-  const shortDesc = desc.length > 42 ? `${desc.slice(0, 40)}…` : desc;
-  return `${shortDesc} · ${referencia}`;
+  return `${desc}|||${referencia}`;
 }
 
 function chartHeight(rows: number): number {
   return Math.max(220, Math.min(720, 28 * Math.max(rows, 1) + 48));
+}
+
+/** Más alto por fila: descripción y referencia en líneas separadas sin solaparse. */
+function detalleChartHeight(rows: number): number {
+  return Math.max(260, Math.min(960, 56 * Math.max(rows, 1) + 56));
+}
+
+function truncateAxisText(value: string, max: number): string {
+  const t = value.trim();
+  if (t.length <= max) return t;
+  return `${t.slice(0, Math.max(1, max - 1))}…`;
 }
 
 export default function InsumosPage() {
@@ -760,18 +770,20 @@ export default function InsumosPage() {
             </SectionFrame>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4">
             <SectionFrame variant="costs" chipLabel="Fluidos" className="px-5 py-4 shadow-sm">
               <h2 className="text-sm font-semibold">Fluidos — descripción y referencia</h2>
               <p className="mt-0.5 mb-3 text-xs text-muted-foreground">
-                Todos los fluidos del horizonte (componente · ref. genuina), como en la tabla.
+                Cada barra: nombre del componente arriba y referencia genuina debajo, con
+                separación amplia para distinguirlos.
               </p>
               <InsumoDetalleChart rows={fluidosChart} barColor="#0f766e" emptyLabel="Sin fluidos" />
             </SectionFrame>
             <SectionFrame variant="equipment" chipLabel="Repuestos" className="px-5 py-4 shadow-sm">
               <h2 className="text-sm font-semibold">Repuestos — descripción y referencia</h2>
               <p className="mt-0.5 mb-3 text-xs text-muted-foreground">
-                Todos los repuestos del horizonte (componente · ref. genuina), como en la tabla.
+                Cada barra: nombre del componente arriba y referencia genuina debajo, con
+                separación amplia para distinguirlos.
               </p>
               <InsumoDetalleChart
                 rows={repuestosChart}
@@ -999,6 +1011,34 @@ function CategoriaBadge({ cat }: Readonly<{ cat: string }>) {
   );
 }
 
+function InsumoDetalleAxisTick({
+  x = 0,
+  y = 0,
+  payload,
+  rows,
+}: Readonly<{
+  x?: number;
+  y?: number;
+  payload?: { value?: string };
+  rows: InsumoChartRow[];
+}>) {
+  const row = rows.find((r) => r.label === payload?.value);
+  const desc = truncateAxisText(row?.item || 'Sin descripción', 34);
+  const ref = truncateAxisText(row?.ref || '—', 28);
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <text textAnchor="end" fill="#0f172a">
+        <tspan x={-10} dy="-0.35em" fontSize={11} fontWeight={600}>
+          {desc}
+        </tspan>
+        <tspan x={-10} dy="1.25em" fontSize={10} fill="#64748b" fontFamily="ui-monospace, monospace">
+          Ref. {ref}
+        </tspan>
+      </text>
+    </g>
+  );
+}
+
 function InsumoDetalleChart({
   rows,
   barColor,
@@ -1012,22 +1052,24 @@ function InsumoDetalleChart({
     return <p className="text-sm text-muted-foreground py-8 text-center">{emptyLabel}</p>;
   }
   return (
-    <div className="w-full overflow-auto max-h-[28rem]">
-      <div style={{ height: chartHeight(rows.length), minWidth: 280 }}>
+    <div className="w-full overflow-auto max-h-[32rem] rounded-md border border-border/60 bg-slate-50/40">
+      <div style={{ height: detalleChartHeight(rows.length), minWidth: 420 }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
             data={rows}
             layout="vertical"
-            margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
+            margin={{ top: 12, right: 20, left: 12, bottom: 12 }}
+            barCategoryGap="32%"
+            barGap={10}
           >
-            <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+            <CartesianGrid strokeDasharray="3 3" className="stroke-border" horizontal={false} />
             <XAxis type="number" tick={{ fontSize: 11 }} />
             <YAxis
               type="category"
               dataKey="label"
-              width={200}
-              tick={{ fontSize: 9 }}
+              width={248}
               interval={0}
+              tick={<InsumoDetalleAxisTick rows={rows} />}
             />
             <Tooltip
               formatter={(value: number | string, _name, item) => {
@@ -1038,10 +1080,17 @@ function InsumoDetalleChart({
               labelFormatter={(_, payload) => {
                 const row = payload?.[0]?.payload as InsumoChartRow | undefined;
                 if (!row) return '';
-                return `${row.item} · Ref. ${row.ref}`;
+                return `${row.item}\nRef. ${row.ref}`;
               }}
+              contentStyle={{ fontSize: 12, whiteSpace: 'pre-line' }}
             />
-            <Bar dataKey="qty" name="Cantidad" fill={barColor} radius={[0, 2, 2, 0]} />
+            <Bar
+              dataKey="qty"
+              name="Cantidad"
+              fill={barColor}
+              radius={[0, 4, 4, 0]}
+              maxBarSize={22}
+            />
           </BarChart>
         </ResponsiveContainer>
       </div>
